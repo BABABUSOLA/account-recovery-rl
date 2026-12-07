@@ -110,7 +110,9 @@ class ArtifactStore:
         path = self.results / f"{self.key(name, params)}.pkl"
         if path.exists() and not self._forced(name, label):
             with open(path, "rb") as f:
-                return pickle.load(f)
+                value = pickle.load(f)
+            print(f"[store] already saved, loaded {label or name}")
+            return value
         t0 = time.time()
         value = compute()
         _atomic_write_bytes(path, pickle.dumps(value, protocol=pickle.HIGHEST_PROTOCOL))
@@ -126,7 +128,7 @@ class ArtifactStore:
         if path.exists() and meta_path.exists() and not self._forced(name):
             model = MaskablePPO.load(str(path), device="cpu")
             meta = json.loads(meta_path.read_text())
-            print(f"[store] loaded {name}")
+            print(f"[store] already saved, loaded {name}")
         else:
             t0 = time.time()
             model, meta = train()
@@ -150,7 +152,7 @@ class ArtifactStore:
             net.load_state_dict(torch.load(path, map_location="cpu"))
             net.eval()
             meta = json.loads(meta_path.read_text())
-            print(f"[store] loaded {name}")
+            print(f"[store] already saved, loaded {name}")
         else:
             t0 = time.time()
             net, meta = train()
