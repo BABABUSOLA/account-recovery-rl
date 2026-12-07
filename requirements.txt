@@ -19,5 +19,5 @@ gymnasium>=0.29,<2           # tested 1.4.0; the environment API (reset/step/spa
 stable-baselines3>=2.4,<3    # tested 2.9.2; PPO internals, callbacks, vector envs, env checker
 sb3-contrib>=2.4,<3          # tested 2.9.2; MaskablePPO (invalid-action masking)
 
-# notebook display
-ipython>=8                   # tested 9.19.1; IPython.display for tables
+# notebook display (local runs only; never install or upgrade it in Colab, which ships its own)
+ipython                      # tested 9.19.1; IPython.display for tables
