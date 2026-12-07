@@ -33,9 +33,11 @@ rba-dataset*
 *.fdb_latexmk
 *.synctex.gz
 
+# Course documents (they contain the student ID)
+docs/
+
 # Editors and OS
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
-docs/

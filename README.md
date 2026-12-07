@@ -1,7 +1,6 @@
 # Who's Really Locked Out? Learning Adaptive Verification Policies for AI-Assisted Account Recovery
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/BABABUSOLA/account-recovery-rl/blob/main/notebooks/account_recovery_rl.ipynb)
-<!-- Replace BABABUSOLA in the badge link above and in the notebook's REPO_URL. -->
 
 Account recovery decides whether someone who lost a password or device gets back into an account, and it often
 bypasses multi-factor authentication. In June 2026, Meta disclosed that attackers hijacked 20,225 Instagram accounts by
@@ -22,8 +21,31 @@ stores every trained model and result in Google Drive, so a rerun loads them ins
 | RQ3 | Does training against adaptive attackers lower the worst-case takeover rate? | 9 |
 | RQ4 | Does training in a mixture world where half of attackers use VPNs make the policy robust when every attacker spoofs location? | 10 |
 
-Section 11 tests how the conclusions depend on the assumed parameters, and Section 12 calibrates the request context
-to the public RBA login dataset.
+Section 11 tests how the conclusions depend on the parameters, and Section 12 compares the results with the proposal's
+original assumed numbers.
+
+## Where the numbers come from
+
+Every probability in the simulator comes from a published measurement where one exists. The notebook's Section 2
+prints each number with its value, published range, source, and exact location in the source (table or section);
+`src/recovery_rl/calibration.py` holds the same information in code.
+
+| Abstract's type or check | Data source |
+|---|---|
+| Breached-data attacker | Google's automated bots (Doerfler et al., WWW 2019, Table 3) |
+| Location-spoofing attacker | Google's targeted attackers (Doerfler et al. 2019, Table 3), on a VPN as in the Instagram incident |
+| SIM-swap attacker | Targeted attackers; SMS check from Lee et al. (SOUPS 2020): 39 of 50 swaps succeeded |
+| Deepfake attacker | Targeted attackers; selfie check from Li et al. (USENIX Security 2022) |
+| Owners | Adjusted pass rates in account recovery (Doerfler et al. 2019, Table 6) |
+| Email, SMS, trusted-device, knowledge checks | Google's backup-email OTP, SMS OTP, device prompt, known phone number (Doerfler et al. 2019) |
+| Selfie check | Commercial liveness APIs (Li et al. 2022, Tables 3, 8, 11) |
+| Request context, attacker share | RBA login dataset (Wiefling et al. 2022) |
+| Human reviewer | Doerfler et al. 2019, Table 7 (owners); Lee et al. 2020 (attackers) |
+
+No published data exists for the owner and attacker mixes (equal shares), phone and device registration (assumed
+registered; the owner type decides access), or the waiting period (the check is disabled). Rewards and friction
+costs are design choices from the abstract. Full citations, with what each source is used for, are in
+[`REFERENCES.md`](REFERENCES.md) and as BibTeX in [`references.bib`](references.bib).
 
 ## Repository layout
 
@@ -33,10 +55,13 @@ account-recovery-rl/
 ├── pyproject.toml                  package metadata; `pip install -e .` installs recovery_rl and its dependencies
 ├── requirements.txt                runtime dependencies, with the tested versions in comments
 ├── requirements-dev.txt            requirements.txt + pytest, pyflakes, nbformat, nbstripout, jupyterlab
-├── .gitignore                      keeps models, results, datasets, zips, and LaTeX build files out of Git
+├── .gitignore                      keeps models, results, datasets, zips, docs/, and LaTeX build files out of Git
+├── REFERENCES.md                   every data source and method reference, and what each is used for
+├── references.bib                  the same references as BibTeX, for the report
 ├── .github/workflows/tests.yml     GitHub Actions: unit tests + notebook check on every push
 ├── src/recovery_rl/                the code; the notebook imports it
-│   ├── config.py                   requester types, checks, actions, default_config() with every parameter
+│   ├── config.py                   requester types, checks, actions, default_config(): the proposal's assumed numbers
+│   ├── calibration.py              data-calibrated numbers, each with its published source (Section 2)
 │   ├── env.py                      RecoveryEnv (the POMDP, Gymnasium API) and Reweight (attacker oversampling)
 │   ├── baselines.py                naive flow, fixed script, risk tiers, BayesPolicy (one-step and exact planners)
 │   ├── evaluation.py               evaluate() on common random numbers, Wilson CIs, paired tests, cached_eval()
@@ -53,15 +78,12 @@ account-recovery-rl/
 ├── tests/                          fast unit tests, including tiny training runs (about 1 minute)
 ├── tools/
 │   └── check_notebook.py           checks the notebook without running it (syntax, undefined names)
-├── docs/
-│   ├── extended_abstract/          the proposal's extended abstract (.tex, .pdf)
-│   └── methods/                    the methods and algorithms document (.tex, .pdf)
+├── docs/                           your abstract and methods document; kept locally, git-ignored
 └── results/                        final figures and tables you choose to commit (see results/README.md)
 ```
 
-> **Before making the repository public:** both documents in `docs/` contain your student ID. Keep the repository
-> private, or remove the ID from the `.tex` files, recompile, and replace the PDFs first. Add a `LICENSE` file
-> (MIT is common for course code) if you make it public.
+> `docs/` is git-ignored because the documents contain your student ID. Since the repository is public, consider
+> adding a `LICENSE` file (MIT is common for course code).
 
 ## What lives where
 
@@ -107,15 +129,10 @@ git remote add origin https://github.com/BABABUSOLA/account-recovery-rl.git
 git push -u origin main
 ```
 
-### 2. Point the notebook at your repository
+### 2. The notebook already points at this repository
 
-In `notebooks/account_recovery_rl.ipynb`, first code cell, set:
-
-```python
-REPO_URL = "https://github.com/BABABUSOLA/account-recovery-rl.git"
-```
-
-Also replace `BABABUSOLA` in the badge at the top of this README. Commit and push both changes.
+The notebook's first code cell clones `https://github.com/BABABUSOLA/account-recovery-rl.git`. If you fork or rename the
+repository, change `REPO_URL` there and the badge link at the top of this README.
 
 **Private repository?** Colab needs a token to clone it:
 1. On GitHub: *Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token*.
@@ -206,7 +223,7 @@ The second code cell prints how many artifacts are stored and their size; expect
 | `ADV_SEEDS`, `VPN_SEEDS` | all seeds | seeds for RQ3 and RQ4 |
 | `STRICT_SEEDS`, `SWEEP_SEEDS` | first seed | exploratory parts; raise before reporting them as findings |
 | `RBA_ROWS` | 2,000,000 | logins read from the RBA dataset |
-| `RUN` | all `True` | switch off Double DQN, the cap sweep, the two sweeps, or the RBA calibration |
+| `RUN` | all `True` | switch off Double DQN, the cap sweep, the two sweeps, or the comparison with the assumed numbers |
 | `FORCE` | empty | names to recompute even if stored |
 
 ## Runtime on Colab's free CPU
@@ -226,7 +243,8 @@ everything.
 | 10 Mixture world, 3 seeds | 18 min | seconds |
 | 10 Stricter penalties, 1 seed | 17 min | seconds |
 | 11 Grouped, one-at-a-time, and correlated-skill sweeps | 22 min | seconds |
-| 12 RBA calibration (download, measure, retrain) | 10 min | seconds |
+| 2 RBA measurement (first time: download and read) | 4 min | seconds |
+| 12 Comparison with the assumed numbers (1 PPO retrain) | 6 min | seconds |
 | **Total** | **about 3½ hours** | **a few minutes** |
 
 To shorten the first run, switch parts off with `RUN`, or set `ADV_SEEDS` and `VPN_SEEDS` to `SEEDS[:1]` (saves
@@ -234,7 +252,8 @@ about 30 minutes). You can also run it in pieces: whatever finished is stored.
 
 ## Outputs for the report
 
-The last section writes every table to `full/tables/` as CSV, records the package versions in `environment.txt`, and
+The last section writes every table to `full/tables/` as CSV (including `parameter_sources.csv`, every simulator
+number with its source), records the package versions in `environment.txt`, and
 downloads `report_outputs.zip` with all figures and tables. When a run is final, unzip it into `results/` and commit it
 (see `results/README.md`).
 
@@ -250,7 +269,7 @@ downloads `report_outputs.zip` with all figures and tables. When a run is final,
 | `strict_tradeoff` | Stricter takeover penalties with every attacker on a VPN (RQ4) |
 | `sensitivity_tornado` | Change in PPO's takeover rate when one check's pass rates change |
 | `attacker_strength_robustness` | Nominal vs. correlated-skill PPO as attackers get stronger |
-| `rba_calibrated` | Takeover rates in the RBA-calibrated world |
+| `assumed_vs_data` | Key results with data-calibrated vs. the proposal's assumed numbers |
 
 For the course submission, also download the executed notebook from Colab (*File → Download → Download .ipynb*), or
 save a copy to GitHub under `results/` with a name such as `account_recovery_rl_executed.ipynb`.
@@ -277,18 +296,20 @@ save a copy to GitHub under `results/` with a name such as `account_recovery_rl_
 **Done:** POMDP simulator; static baselines and Bayesian planners; masked PPO with oversampling and its ablation;
 Double DQN; PPO-Lagrangian with a warm-started, greedy-probe multiplier; cap sweep against the planner's trade-off
 curve; adaptive attackers with validation-based round selection (3 seeds); mixture-world VPN robustness (3 seeds) and
-stricter penalties; grouped, one-check-at-a-time, and correlated-skill sweeps; RBA calibration of the request context;
+stricter penalties; grouped, one-check-at-a-time, and correlated-skill sweeps; data-calibrated parameters with
+sources, compared with the proposal's assumed numbers;
 report-ready figures and tables; the package split, stored results, tests, and CI.
 
 **Next, for the final report:**
 1. Set `REPO_URL`, run `FAST_MODE` once, then the full run.
 2. Check whether the 1% and 2% caps are now met (Section 8). If not, train the capped runs longer or lower `CAP_MARGIN`.
 3. Commit the final `report_outputs.zip` contents to `results/` and tag the commit.
-4. Update the methods document (`docs/methods/`) with Double DQN, the warm-started cap, the sweeps, and the RBA
-   calibration, using the new results.
+4. Update the methods document (`docs/methods/`) with Double DQN, the warm-started cap, the sweeps, and the
+   data-calibrated parameters (cite the sources in `REFERENCES.md`), using the new results.
 
 **Open research directions:**
-- Real recovery data: the RBA calibration uses login data and matches only average context rates.
+- Real recovery data for the numbers with no published measurements (owner and attacker mixes, phone and device
+  registration, the waiting period).
 - More seeds for the exploratory parts (`SWEEP_SEEDS`, `STRICT_SEEDS`).
 - Worst-case training over an uncertainty set of parameters, max over policies of the min over θ in U of J_θ(π).
 - Triple-Q as a tabular constrained baseline with zero-violation guarantees.
@@ -302,7 +323,8 @@ report-ready figures and tables; the package split, stored results, tests, and C
 - Numbers can shift slightly across library versions; `environment.txt` in the exported tables records the versions
   used for a run.
 
-## Data
+## Data and references
 
-The RBA login dataset is by Wiefling, Jørgensen, Thunem, and Lo Iacono (2022), Zenodo, doi:10.5281/zenodo.6782155.
+The RBA login dataset is by Wiefling, Jørgensen, Thunem, and Lo Iacono (2022), Zenodo, doi:10.5281/zenodo.6782156.
 It is downloaded at run time and not redistributed here; check its licence on Zenodo before reusing it elsewhere.
+Every data source and method reference, and what each is used for, is listed in [`REFERENCES.md`](REFERENCES.md).

@@ -43,6 +43,8 @@ class RecoveryEnv(gym.Env):
             m[IDX["sms_code"]] = False                  # no phone on file
         if not self.ctx[3]:
             m[IDX["trusted_device"]] = False            # no logged-in device
+        for name in self.cfg.get("disabled_checks", ()):
+            m[IDX[name]] = False                        # checks with no published data (calibration.py)
         return m
 
     def reset(self, seed=None, options=None):
