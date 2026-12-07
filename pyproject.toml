@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "recovery-rl"
+version = "0.3.0"
+description = "Learning adaptive verification policies for AI-assisted account recovery (RL course project)"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Oluwabusola Adeleke" }]
+# Lower bounds only, so installing in Colab never downgrades its preinstalled numpy, pandas, or torch.
+# Exact tested versions are listed in requirements.txt.
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "matplotlib>=3.8",
+    "torch>=2.3",
+    "gymnasium>=0.29,<2",
+    "stable-baselines3>=2.4,<3",
+    "sb3-contrib>=2.4,<3",
+    "ipython>=8",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pyflakes>=3", "nbformat>=5.9", "nbstripout>=0.7", "jupyterlab>=4"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

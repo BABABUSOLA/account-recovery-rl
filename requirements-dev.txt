@@ -1,0 +1,7 @@
+# Everything in requirements.txt, plus tools for testing and for working on the notebook locally.
+-r requirements.txt
+pytest>=8          # unit tests in tests/
+pyflakes>=3        # tools/check_notebook.py: undefined names in the notebook, without running it
+nbformat>=5.9      # reading the notebook in tools/check_notebook.py
+nbstripout>=0.7    # strips notebook outputs before each commit (run `nbstripout --install` once)
+jupyterlab>=4      # optional: run the notebook locally instead of in Colab

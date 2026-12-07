@@ -1,0 +1,308 @@
+# Who's Really Locked Out? Learning Adaptive Verification Policies for AI-Assisted Account Recovery
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/BABABUSOLA/account-recovery-rl/blob/main/notebooks/account_recovery_rl.ipynb)
+<!-- Replace BABABUSOLA in the badge link above and in the notebook's REPO_URL. -->
+
+Account recovery decides whether someone who lost a password or device gets back into an account, and it often
+bypasses multi-factor authentication. In June 2026, Meta disclosed that attackers hijacked 20,225 Instagram accounts by
+abusing its AI-assisted recovery flow. This project models recovery verification as a POMDP: the agent sees the request
+context, chooses verification checks one at a time, and finally grants, denies, or escalates to a human, without
+knowing whether the requester is the owner or an attacker. It compares learned policies (masked PPO, PPO-Lagrangian,
+Double DQN) with static workflows and with a Bayesian planner that knows the true parameters.
+
+The code is a small, tested Python package (`src/recovery_rl/`). The notebook runs the experiments in Google Colab and
+stores every trained model and result in Google Drive, so a rerun loads them instead of retraining.
+
+## Research questions
+
+| | Question | Notebook section |
+|---|---|---|
+| RQ1 | Does a learned policy reduce takeovers relative to static workflows without lowering owner recovery? | 6–7 |
+| RQ2 | How much owner friction does a given takeover-rate cap cost? | 8 |
+| RQ3 | Does training against adaptive attackers lower the worst-case takeover rate? | 9 |
+| RQ4 | Does training in a mixture world where half of attackers use VPNs make the policy robust when every attacker spoofs location? | 10 |
+
+Section 11 tests how the conclusions depend on the assumed parameters, and Section 12 calibrates the request context
+to the public RBA login dataset.
+
+## Repository layout
+
+```
+account-recovery-rl/
+├── README.md                       this file
+├── pyproject.toml                  package metadata; `pip install -e .` installs recovery_rl and its dependencies
+├── requirements.txt                runtime dependencies, with the tested versions in comments
+├── requirements-dev.txt            requirements.txt + pytest, pyflakes, nbformat, nbstripout, jupyterlab
+├── .gitignore                      keeps models, results, datasets, zips, and LaTeX build files out of Git
+├── .github/workflows/tests.yml     GitHub Actions: unit tests + notebook check on every push
+├── src/recovery_rl/                the code; the notebook imports it
+│   ├── config.py                   requester types, checks, actions, default_config() with every parameter
+│   ├── env.py                      RecoveryEnv (the POMDP, Gymnasium API) and Reweight (attacker oversampling)
+│   ├── baselines.py                naive flow, fixed script, risk tiers, BayesPolicy (one-step and exact planners)
+│   ├── evaluation.py               evaluate() on common random numbers, Wilson CIs, paired tests, cached_eval()
+│   ├── reporting.py                table formatting, compare_runs() (the "is it real?" rule), episode traces
+│   ├── ppo.py                      masked PPO, the PPO-Lagrangian callback, cached_ppo()
+│   ├── dqn.py                      Double DQN with action masking, cached_dqn()
+│   ├── adversarial.py              attacker_success(), fictitious play, cached_adversarial()
+│   ├── worlds.py                   perturbed worlds for the sensitivity and VPN experiments
+│   ├── rba.py                      RBA dataset download, context measurement, calibration
+│   ├── store.py                    ArtifactStore: fingerprints, code hashes, atomic save and load
+│   └── plotting.py                 save_figure() as PNG (200 dpi) and PDF
+├── notebooks/
+│   └── account_recovery_rl.ipynb   the course notebook: narrative, experiments, figures, answers to the RQs
+├── tests/                          fast unit tests, including tiny training runs (about 1 minute)
+├── tools/
+│   └── check_notebook.py           checks the notebook without running it (syntax, undefined names)
+├── docs/
+│   ├── extended_abstract/          the proposal's extended abstract (.tex, .pdf)
+│   └── methods/                    the methods and algorithms document (.tex, .pdf)
+└── results/                        final figures and tables you choose to commit (see results/README.md)
+```
+
+> **Before making the repository public:** both documents in `docs/` contain your student ID. Keep the repository
+> private, or remove the ID from the `.tex` files, recompile, and replace the PDFs first. Add a `LICENSE` file
+> (MIT is common for course code) if you make it public.
+
+## What lives where
+
+| What | Where | Why |
+|---|---|---|
+| Code, notebook (without outputs), documents, tests | Git (GitHub) | small text files with history worth keeping |
+| Trained models (PPO `.zip`, Double DQN `.pt`, each with `.json` metadata) | Google Drive | binary, regenerable, 3½ hours of compute |
+| Per-request evaluations and sweep results (`.pkl`) | Google Drive | regenerable, tens of MB |
+| Figures (`.png`, `.pdf`) and tables (`.csv`) | Google Drive, plus `report_outputs.zip` | commit a final set to `results/` |
+| RBA login dataset (1.1 GB zip) | Google Drive `data/` | downloaded once, never redistributed |
+
+The notebook creates this structure in Drive:
+
+```
+MyDrive/account-recovery-rl-artifacts/
+├── full/                          full runs (FAST_MODE = False)
+│   ├── models/                    e.g. ppo_main_seed0__3fa1c2d9e0b4.zip + .json, dqn_seed1__….pt + .json
+│   ├── results/                   e.g. eval__….pkl, sweep_grouped__….pkl, adv_test_seed0__….pkl
+│   ├── figures/                   learning_curve.png/.pdf, cap_frontier.png/.pdf, …
+│   └── tables/                    lagrangian.csv, uncertainty.csv, …, environment.txt
+├── fast/                          the same structure, for FAST_MODE smoke tests only
+└── data/
+    └── rba-dataset.zip
+```
+
+## Setup, step by step
+
+### 1. Put the code on GitHub (once)
+
+Unzip the repository, then:
+
+```bash
+cd account-recovery-rl
+git init -b main
+git add .
+git commit -m "Initial commit: recovery_rl package, notebook, docs, tests"
+```
+
+On github.com, create an **empty** repository named `account-recovery-rl` (no README, .gitignore, or licence), then:
+
+```bash
+git remote add origin https://github.com/BABABUSOLA/account-recovery-rl.git
+git push -u origin main
+```
+
+### 2. Point the notebook at your repository
+
+In `notebooks/account_recovery_rl.ipynb`, first code cell, set:
+
+```python
+REPO_URL = "https://github.com/BABABUSOLA/account-recovery-rl.git"
+```
+
+Also replace `BABABUSOLA` in the badge at the top of this README. Commit and push both changes.
+
+**Private repository?** Colab needs a token to clone it:
+1. On GitHub: *Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token*.
+   Give it access to this repository only, with *Contents: Read-only*.
+2. In Colab: open the *Secrets* panel (key icon on the left), add `GITHUB_TOKEN` with the token as its value, and allow
+   the notebook to access it.
+3. In the notebook's first cell, uncomment the two lines under "Private repository".
+
+### 3. Run it in Colab
+
+1. Open the notebook: click the badge, or go to colab.research.google.com → *File → Open notebook → GitHub*, choose
+   your repository and `notebooks/account_recovery_rl.ipynb`.
+2. Smoke test first: in the second code cell set `FAST_MODE = True`, then *Runtime → Run all*. Approve Google Drive
+   access when asked. This takes about 10 minutes (including the one-time 1.1 GB RBA download) and is stored under
+   `fast/`.
+3. Full run: set `FAST_MODE = False` and *Run all*. The first full run takes about 3½ hours on the free CPU runtime;
+   keep the tab open.
+4. **If Colab disconnects, just run all again.** Everything finished is loaded from Drive, and the run continues
+   from the first unfinished item. An interruption costs at most the one model being trained at that moment, because
+   artifacts are written to a temporary file first and only then renamed.
+
+### 4. Keep the notebook and code in sync with GitHub
+
+- **Notebook edits made in Colab:** *File → Save a copy in GitHub*, choose your repository, branch `main`, and the path
+  `notebooks/account_recovery_rl.ipynb`, then write a commit message.
+- **Package code (`src/`):** edit locally (or press `.` on the GitHub repository page to open the web editor), commit,
+  and push. In an open Colab session, choose *Runtime → Restart session*, then *Run all*: the first cell pulls the new
+  code, and only artifacts whose code changed are recomputed.
+- Pull before you edit locally (`git pull`) if you also saved from Colab, so the two never diverge.
+
+### Local setup (optional, for editing and testing)
+
+```bash
+python -m venv .venv
+source .venv/bin/activate                     # Windows: .venv\Scripts\activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu    # CPU-only PyTorch, much smaller download
+pip install -r requirements-dev.txt
+pip install -e .
+pytest                                        # unit tests, about 1 minute
+python tools/check_notebook.py                # notebook check without running it
+nbstripout --install                          # strip notebook outputs automatically on every commit
+cd notebooks && jupyter lab                   # local runs store artifacts in ../artifacts (git-ignored)
+```
+
+## How the stored results work
+
+Every expensive step goes through `ArtifactStore` (`src/recovery_rl/store.py`):
+
+- **Models:** `cached_ppo()`, `cached_dqn()`, and `cached_adversarial()` train once and save the model with its
+  learning curve and λ history.
+- **Results:** `ev()` in the notebook (`cached_eval()` in the package) stores each evaluation's per-request table, and
+  each sweep is stored as one result.
+
+Each artifact's file name is `<name>__<fingerprint>`. The fingerprint hashes everything the artifact depends on: the
+simulator configuration, the training settings and seed, the evaluation size and seed, the keys of the models it uses,
+and a hash of the relevant package code. The code hash ignores comments, docstrings, and formatting, so editing those
+never triggers a retrain, but any real code change does.
+
+| You change… | What is recomputed |
+|---|---|
+| nothing | nothing: everything loads (a few minutes in total) |
+| a parameter in `default_config()` or `cfg` | every model and evaluation that uses that configuration |
+| `N_EVAL` or `N_SWEEP` | evaluations and sweeps only; models load |
+| PPO settings (`STEPS`, `BATCH`, `CAP_MARGIN`, …) | the affected models, then their evaluations |
+| code in `config.py`, `env.py` | everything |
+| code in `ppo.py` / `dqn.py` / `adversarial.py` | the models of that algorithm, then their evaluations |
+| code in `evaluation.py`, `baselines.py`, `worlds.py` | evaluations and sweeps; models load |
+| `reporting.py`, `plotting.py`, notebook display code | nothing; tables and figures are redrawn from stored data |
+| `RUN[...] = False` | that part is skipped; its stored results stay in Drive for later |
+
+To force a recomputation, put the names in `FORCE` in the second code cell (wildcards work, e.g.
+`FORCE = {"ppo_cap*"}`), run, then set `FORCE = set()` again, or it recomputes on every run. To invalidate everything,
+increase `CACHE_VERSION` in `store.py`. Deleting a file in Drive also works.
+
+Messages show what happened: `[store] loaded ppo_main_seed0` or `[store] trained ppo_main_seed0 in 212s and saved it`.
+The second code cell prints how many artifacts are stored and their size; expect under 150 MB plus the 1.1 GB dataset.
+
+## Settings in the notebook
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `REPO_URL` | your repository | where Colab clones the code from |
+| `FAST_MODE` | `False` | tiny runs for smoke tests, stored under `fast/` |
+| `SEEDS` | `[0, 1, 2]` | seeds for the main comparison, the ablation, Double DQN, and the caps |
+| `STEPS` | 300k per run, 100k per adversarial round | training budget |
+| `CAPS`, `FRONTIER_CAPS` | 1%, 2%, 5%; plus 3%, 8% | takeover-rate caps for PPO-Lagrangian and the cap sweep |
+| `N_EVAL`, `N_SWEEP` | 10,000; 5,000 | simulated requests per evaluation and per one-at-a-time world |
+| `ADV_SEEDS`, `VPN_SEEDS` | all seeds | seeds for RQ3 and RQ4 |
+| `STRICT_SEEDS`, `SWEEP_SEEDS` | first seed | exploratory parts; raise before reporting them as findings |
+| `RBA_ROWS` | 2,000,000 | logins read from the RBA dataset |
+| `RUN` | all `True` | switch off Double DQN, the cap sweep, the two sweeps, or the RBA calibration |
+| `FORCE` | empty | names to recompute even if stored |
+
+## Runtime on Colab's free CPU
+
+First-run estimates are from the previous full run (about 2 hours) plus the parts added since. Later runs load
+everything.
+
+| Section | First run | Later runs |
+|---|---|---|
+| 4–5 Baselines | 3 min | seconds |
+| 6 PPO, 3 seeds | 12 min | seconds |
+| 6 Oversampling ablation, 3 seeds | 11 min | seconds |
+| 6 Double DQN, 3 seeds | 15 min | seconds |
+| 8 PPO-Lagrangian, 3 caps × 3 seeds | 50 min | seconds |
+| 8 Cap sweep, 2 caps | 12 min | seconds |
+| 9 Adaptive attackers, 3 seeds | 27 min | seconds |
+| 10 Mixture world, 3 seeds | 18 min | seconds |
+| 10 Stricter penalties, 1 seed | 17 min | seconds |
+| 11 Grouped, one-at-a-time, and correlated-skill sweeps | 22 min | seconds |
+| 12 RBA calibration (download, measure, retrain) | 10 min | seconds |
+| **Total** | **about 3½ hours** | **a few minutes** |
+
+To shorten the first run, switch parts off with `RUN`, or set `ADV_SEEDS` and `VPN_SEEDS` to `SEEDS[:1]` (saves
+about 30 minutes). You can also run it in pieces: whatever finished is stored.
+
+## Outputs for the report
+
+The last section writes every table to `full/tables/` as CSV, records the package versions in `environment.txt`, and
+downloads `report_outputs.zip` with all figures and tables. When a run is final, unzip it into `results/` and commit it
+(see `results/README.md`).
+
+| Figure | Content |
+|---|---|
+| `learning_curve` | PPO learning curves per seed, with the exact planner and fixed script as references (RQ1) |
+| `results` | Takeovers, owner recovery, and escalations for every policy (RQ1) |
+| `algorithm_comparison` | PPO vs. Double DQN, mean ± s.d. over seeds (RQ1) |
+| `lagrangian` | Learned takeover penalty per seed, and the security–friction trade-off by cap (RQ2) |
+| `cap_frontier` | PPO-Lagrangian against the best possible trade-off from the planner (RQ2) |
+| `adaptive_attackers` | Worst-case takeovers before and after adaptive-attacker training (RQ3) |
+| `vpn_robustness` | Takeovers under normal conditions and when every attacker uses a VPN (RQ4) |
+| `strict_tradeoff` | Stricter takeover penalties with every attacker on a VPN (RQ4) |
+| `sensitivity_tornado` | Change in PPO's takeover rate when one check's pass rates change |
+| `attacker_strength_robustness` | Nominal vs. correlated-skill PPO as attackers get stronger |
+| `rba_calibrated` | Takeover rates in the RBA-calibrated world |
+
+For the course submission, also download the executed notebook from Colab (*File → Download → Download .ipynb*), or
+save a copy to GitHub under `results/` with a name such as `account_recovery_rl_executed.ipynb`.
+
+## Tests and checks
+
+- `pytest` runs 23 tests: the environment (Gymnasium checker, seeding, masks, reweighting, attacker skill), evaluation
+  (confidence intervals, common random numbers, paired tests, planner beats the fixed script), the store (fingerprints,
+  computing once, `FORCE`, fast and full kept apart), tiny training runs that save and reload PPO, PPO-Lagrangian,
+  Double DQN, and fictitious play, and the RBA measurement and calibration on a small synthetic log.
+- `python tools/check_notebook.py` parses every code cell and reports undefined names, without running anything.
+- GitHub Actions runs both on every push (`.github/workflows/tests.yml`); the result shows next to each commit.
+
+## Git habits that help
+
+- One change per commit, with a message that says what and why, e.g. `ppo: warm-start lambda near the needed price`.
+- Try risky changes on a branch: `git switch -c exp/longer-capped-runs`, merge when it works.
+- Tag the commit that produced the reported numbers: `git tag -a report-final -m "results in the final report"` and
+  `git push --tags`. The tag plus the stored artifacts reproduce every number.
+- Run `nbstripout --install` once locally so notebook outputs never bloat the history.
+
+## Status
+
+**Done:** POMDP simulator; static baselines and Bayesian planners; masked PPO with oversampling and its ablation;
+Double DQN; PPO-Lagrangian with a warm-started, greedy-probe multiplier; cap sweep against the planner's trade-off
+curve; adaptive attackers with validation-based round selection (3 seeds); mixture-world VPN robustness (3 seeds) and
+stricter penalties; grouped, one-check-at-a-time, and correlated-skill sweeps; RBA calibration of the request context;
+report-ready figures and tables; the package split, stored results, tests, and CI.
+
+**Next, for the final report:**
+1. Set `REPO_URL`, run `FAST_MODE` once, then the full run.
+2. Check whether the 1% and 2% caps are now met (Section 8). If not, train the capped runs longer or lower `CAP_MARGIN`.
+3. Commit the final `report_outputs.zip` contents to `results/` and tag the commit.
+4. Update the methods document (`docs/methods/`) with Double DQN, the warm-started cap, the sweeps, and the RBA
+   calibration, using the new results.
+
+**Open research directions:**
+- Real recovery data: the RBA calibration uses login data and matches only average context rates.
+- More seeds for the exploratory parts (`SWEEP_SEEDS`, `STRICT_SEEDS`).
+- Worst-case training over an uncertainty set of parameters, max over policies of the min over θ in U of J_θ(π).
+- Triple-Q as a tabular constrained baseline with zero-violation guarantees.
+- An LLM support agent fine-tuned with PPO or GRPO, using this simulator's reward as the verifier.
+
+## Reproducibility notes
+
+- All policies are evaluated on the same requests: episode *i* uses seed 10,000 + *i* (common random numbers), so
+  differences between policies are paired and have small standard errors.
+- Other fixed seeds: learning curves 50,000; λ probes 70,000+; RQ3 validation probe 30,000 and test probe 20,000.
+- Numbers can shift slightly across library versions; `environment.txt` in the exported tables records the versions
+  used for a run.
+
+## Data
+
+The RBA login dataset is by Wiefling, Jørgensen, Thunem, and Lo Iacono (2022), Zenodo, doi:10.5281/zenodo.6782155.
+It is downloaded at run time and not redistributed here; check its licence on Zenodo before reusing it elsewhere.

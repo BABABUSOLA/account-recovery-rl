@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Artifacts live in Google Drive (or ./artifacts when running locally), never in Git
+artifacts/
+*.zip
+*.pt
+*.pkl
+/figures/
+report_outputs.zip
+
+# The RBA dataset is downloaded at run time (about 1.1 GB)
+rba-dataset*
+
+# LaTeX build files
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+docs/
