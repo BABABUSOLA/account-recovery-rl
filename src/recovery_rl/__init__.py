@@ -2,7 +2,7 @@
 
 Modules
 -------
-config       requester types, checks, actions, and the proposal's assumed parameters
+config       requester types, checks, actions, and the template configuration
 calibration  data-calibrated parameters, each with its published source
 env          the recovery POMDP as a Gymnasium environment, plus attacker oversampling
 baselines    naive flow, fixed script, risk tiers, and the Bayesian planners

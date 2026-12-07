@@ -21,8 +21,7 @@ stores every trained model and result in Google Drive, so a rerun loads them ins
 | RQ3 | Does training against adaptive attackers lower the worst-case takeover rate? | 9 |
 | RQ4 | Does training in a mixture world where half of attackers use VPNs make the policy robust when every attacker spoofs location? | 10 |
 
-Section 11 tests how the conclusions depend on the parameters, and Section 12 compares the results with the proposal's
-original assumed numbers.
+Section 11 tests how the conclusions depend on the parameters.
 
 ## Where the numbers come from
 
@@ -60,7 +59,7 @@ account-recovery-rl/
 ├── references.bib                  the same references as BibTeX, for the report
 ├── .github/workflows/tests.yml     GitHub Actions: unit tests + notebook check on every push
 ├── src/recovery_rl/                the code; the notebook imports it
-│   ├── config.py                   requester types, checks, actions, default_config(): the proposal's assumed numbers
+│   ├── config.py                   requester types, checks, actions, default_config(): template (rewards, costs)
 │   ├── calibration.py              data-calibrated numbers, each with its published source (Section 2)
 │   ├── env.py                      RecoveryEnv (the POMDP, Gymnasium API) and Reweight (attacker oversampling)
 │   ├── baselines.py                naive flow, fixed script, risk tiers, BayesPolicy (one-step and exact planners)
@@ -132,7 +131,9 @@ git push -u origin main
 ### 2. The notebook already points at this repository
 
 The notebook's first code cell clones `https://github.com/BABABUSOLA/account-recovery-rl.git`. If you fork or rename the
-repository, change `REPO_URL` there and the badge link at the top of this README.
+repository, change `REPO_URL` there and the badge link at the top of this README. The cell runs the branch named in
+`BRANCH` (`data-calibration` while that pull request is open; set it to `main` after merging) and prints the branch and
+commit it used. If the branch no longer exists on GitHub, it falls back to `main`.
 
 **Private repository?** Colab needs a token to clone it:
 1. On GitHub: *Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token*.
@@ -223,7 +224,7 @@ The second code cell prints how many artifacts are stored and their size; expect
 | `ADV_SEEDS`, `VPN_SEEDS` | all seeds | seeds for RQ3 and RQ4 |
 | `STRICT_SEEDS`, `SWEEP_SEEDS` | first seed | exploratory parts; raise before reporting them as findings |
 | `RBA_ROWS` | 2,000,000 | logins read from the RBA dataset |
-| `RUN` | all `True` | switch off Double DQN, the cap sweep, the two sweeps, or the comparison with the assumed numbers |
+| `RUN` | all `True` | switch off Double DQN, the cap sweep, or the two sweeps |
 | `FORCE` | empty | names to recompute even if stored |
 
 ## Runtime on Colab's free CPU
@@ -244,7 +245,6 @@ everything.
 | 10 Stricter penalties, 1 seed | 17 min | seconds |
 | 11 Grouped, one-at-a-time, and correlated-skill sweeps | 22 min | seconds |
 | 2 RBA measurement (first time: download and read) | 4 min | seconds |
-| 12 Comparison with the assumed numbers (1 PPO retrain) | 6 min | seconds |
 | **Total** | **about 3½ hours** | **a few minutes** |
 
 To shorten the first run, switch parts off with `RUN`, or set `ADV_SEEDS` and `VPN_SEEDS` to `SEEDS[:1]` (saves
@@ -269,7 +269,6 @@ downloads `report_outputs.zip` with all figures and tables. When a run is final,
 | `strict_tradeoff` | Stricter takeover penalties with every attacker on a VPN (RQ4) |
 | `sensitivity_tornado` | Change in PPO's takeover rate when one check's pass rates change |
 | `attacker_strength_robustness` | Nominal vs. correlated-skill PPO as attackers get stronger |
-| `assumed_vs_data` | Key results with data-calibrated vs. the proposal's assumed numbers |
 
 For the course submission, also download the executed notebook from Colab (*File → Download → Download .ipynb*), or
 save a copy to GitHub under `results/` with a name such as `account_recovery_rl_executed.ipynb`.
@@ -297,7 +296,7 @@ save a copy to GitHub under `results/` with a name such as `account_recovery_rl_
 Double DQN; PPO-Lagrangian with a warm-started, greedy-probe multiplier; cap sweep against the planner's trade-off
 curve; adaptive attackers with validation-based round selection (3 seeds); mixture-world VPN robustness (3 seeds) and
 stricter penalties; grouped, one-check-at-a-time, and correlated-skill sweeps; data-calibrated parameters with
-sources, compared with the proposal's assumed numbers;
+sources;
 report-ready figures and tables; the package split, stored results, tests, and CI.
 
 **Next, for the final report:**

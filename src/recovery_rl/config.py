@@ -1,7 +1,8 @@
-"""Requester types, verification checks, actions, and the default simulator parameters.
+"""Requester types, verification checks, actions, and the template configuration.
 
-Every probability and cost here is an assumption (see the methods document's parameter provenance);
-the sensitivity sweeps and the RBA calibration test how much the conclusions depend on them.
+default_config() holds placeholder probabilities plus the abstract's rewards and friction costs. The notebook never
+uses the placeholder probabilities directly: calibration.data_config() replaces every number that has a published
+source (see calibration.py and REFERENCES.md). Rewards and friction costs are design choices from the abstract.
 """
 
 LEGIT = ["owner_lost_phone", "owner_traveling", "owner_lost_email"]
