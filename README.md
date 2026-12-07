@@ -218,7 +218,7 @@ The second code cell prints how many artifacts are stored and their size; expect
 | `FAST_MODE` | `False` | tiny runs for smoke tests, stored under `fast/` |
 | `SEEDS` | `[0, 1, 2]` | seeds for the main comparison, the ablation, Double DQN, and the caps |
 | `STEPS` | 300k per run, 100k per adversarial round | training budget |
-| `CAPS`, `FRONTIER_CAPS` | 1%, 2%, 5%; plus 3%, 8% | takeover-rate caps for PPO-Lagrangian and the cap sweep |
+| `CAPS`, `FRONTIER_CAPS` | 5%, 10%, 20%; plus 7%, 15% | takeover-rate caps for PPO-Lagrangian and the cap sweep (the feasible range with published numbers) |
 | `N_EVAL`, `N_SWEEP` | 10,000; 5,000 | simulated requests per evaluation and per one-at-a-time world |
 | `ADV_SEEDS`, `VPN_SEEDS` | all seeds | seeds for RQ3 and RQ4 |
 | `STRICT_SEEDS`, `SWEEP_SEEDS` | first seed | exploratory parts; raise before reporting them as findings |
