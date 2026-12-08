@@ -17,7 +17,10 @@ def make_env(cfg, oversample=True, p_train=0.5):
     """One training environment. With oversampling, attackers make up p_train of requests and rewards are reweighted."""
     if oversample:
         train_cfg = deepcopy(cfg)
-        train_cfg["p_attack"] = p_train
+        if cfg.get("p_attack_range") is not None:
+            train_cfg["sampling_p_attack"] = p_train     # sample at p_train; the share shown still varies by episode
+        else:
+            train_cfg["p_attack"] = p_train
         env = Reweight(RecoveryEnv(train_cfg), cfg["p_attack"], p_train)
     else:
         env = RecoveryEnv(cfg)

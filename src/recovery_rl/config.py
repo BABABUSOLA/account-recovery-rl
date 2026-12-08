@@ -49,6 +49,8 @@ def default_config():
         "attacker_vpn_rate": 0.0,  # share of attackers using a VPN exit in the victim's region (location looks normal)
         "vpn_range": None,         # e.g. (0.0, 1.0): VPN share drawn each episode; equivalent to its mean
         "attacker_skill_range": None,  # e.g. (0.5, 4.0): one odds multiplier for all of an attacker's checks, per episode
+        "p_attack_range": None,        # e.g. (0.02, 0.5): attacker share drawn per episode (log-uniform)
+        "observe_attack_share": False, # True: the policy sees the current attacker share as one extra observation value
         # Human reviewer used by "escalate"
         "p_human_grant_legit": 0.90,
         "p_human_grant_attack": 0.15,   # humans can be socially engineered too
