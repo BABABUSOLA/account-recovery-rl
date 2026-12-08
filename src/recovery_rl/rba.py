@@ -40,12 +40,20 @@ def load_logins(zip_path, nrows):
 
 
 def measure_context(logins):
-    """For logins to accounts seen before: share from a previously used country and a previously used user agent."""
+    """For logins to accounts with earlier ordinary logins: share from a country, and from a user-agent string,
+    that the account's earlier ORDINARY logins used. Earlier attack-IP logins never count as the owner's history,
+    so an attacker's repeated attempts cannot make their own location or device look familiar."""
     df = logins.copy()
     df["attack"] = df["Is Attack IP"].astype(str).str.lower() == "true"
-    df["history"] = df.groupby("User ID", dropna=False).cumcount() > 0
-    df["usual location"] = df.groupby(["User ID", "Country"], dropna=False).cumcount() > 0
-    df["known device"] = df.groupby(["User ID", "User Agent String"], dropna=False).cumcount() > 0
+    ordinary = (~df["attack"]).astype(int)
+    df["_ordinary"] = ordinary
+
+    def earlier_ordinary(keys):
+        return df.groupby(keys, dropna=False)["_ordinary"].cumsum() - ordinary
+
+    df["history"] = earlier_ordinary("User ID") > 0
+    df["usual location"] = earlier_ordinary(["User ID", "Country"]) > 0
+    df["known device"] = earlier_ordinary(["User ID", "User Agent String"]) > 0
     seen = df[df["history"]]
     out = {"rows read": int(len(df)), "rows with history": int(len(seen))}
     for group, sel in [("owners", ~seen["attack"]), ("attackers", seen["attack"])]:
