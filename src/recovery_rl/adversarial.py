@@ -8,7 +8,7 @@ from sb3_contrib import MaskablePPO
 
 from .config import ATTACK
 from .evaluation import evaluate
-from .ppo import make_vec, ppo_policy
+from .ppo import make_train_vec, ppo_policy
 from .store import code_hash
 
 
@@ -33,7 +33,7 @@ def fictitious_play(base_model_path, cfg, rounds=4, eta=30.0, steps_per_round=10
     Returns (best model, {"log": per-round validation rates, "best_round": int}).
     """
     mix_cfg = deepcopy(cfg)
-    model = MaskablePPO.load(base_model_path, env=make_vec(mix_cfg, p_train=p_train),
+    model = MaskablePPO.load(base_model_path, env=make_train_vec(mix_cfg, p_train=p_train),
                              custom_objects={"learning_rate": learning_rate, "lr_schedule": lambda _: learning_rate})
     model.ent_coef = ent_coef
     best_path = os.path.join(tempfile.mkdtemp(), "best.zip")
@@ -51,7 +51,7 @@ def fictitious_play(base_model_path, cfg, rounds=4, eta=30.0, steps_per_round=10
         best_response = np.exp(eta * val.values)
         past_mixes.append(best_response / best_response.sum())
         mix_cfg["attack_mix"] = dict(zip(ATTACK, np.mean(past_mixes, axis=0)))      # fictitious play
-        model.set_env(make_vec(mix_cfg, p_train=p_train))
+        model.set_env(make_train_vec(mix_cfg, p_train=p_train))
         model.learn(steps_per_round, reset_num_timesteps=False)
     return MaskablePPO.load(best_path, device="cpu"), {"log": log, "best_round": best_round}
 

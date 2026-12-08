@@ -6,7 +6,7 @@ from sb3_contrib import MaskablePPO
 from sb3_contrib.common.wrappers import ActionMasker
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.monitor import Monitor
-from stable_baselines3.common.vec_env import DummyVecEnv
+from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from .env import RecoveryEnv, Reweight
 from .evaluation import evaluate, summarize
@@ -28,6 +28,14 @@ def make_vec(cfg, n_envs=8, oversample=True, p_train=0.5):
     return DummyVecEnv([lambda: make_env(cfg, oversample, p_train) for _ in range(n_envs)])
 
 
+def make_train_vec(cfg, n_envs=8, oversample=True, p_train=0.5, normalize_reward=True):
+    """Training environments. Rewards are divided by a running estimate of their spread (VecNormalize), which keeps
+    PPO from collapsing early into a trivial policy such as granting everyone. Observations are not normalized, and
+    evaluation always uses the raw rewards."""
+    venv = make_vec(cfg, n_envs=n_envs, oversample=oversample, p_train=p_train)
+    return VecNormalize(venv, norm_obs=False, norm_reward=True, gamma=1.0) if normalize_reward else venv
+
+
 def ppo_policy(model):
     """Greedy policy of a trained model, as a function (obs, mask) -> action."""
     return lambda obs, mask: int(model.predict(obs, action_masks=mask, deterministic=True)[0])
@@ -38,18 +46,24 @@ class TrainingCallback(BaseCallback):
 
     lambda reacts to the takeover rate of the GREEDY policy, the one that is reported, measured every few rollouts
     on a probe of requests with an even attacker mix, and it aims at cap_margin x cap to leave room for noise.
+    The update is multiplicative: lambda grows when the rate is above the target and shrinks when it is below, by at
+    most a factor exp(lam_step) per update. An additive update overshot to lambda > 10,000 with the published numbers
+    and then could not come back down within the training budget.
     """
 
-    def __init__(self, eval_cfg=None, eval_every=None, cap=None, cap_cfg=None, lam0=100.0, lam_lr=1000.0,
+    def __init__(self, eval_cfg=None, eval_every=None, cap=None, cap_cfg=None, lam0=100.0, lam_step=0.5,
                  probe_every=5, probe_n=800, cap_margin=0.8):
         super().__init__()
         self.eval_cfg, self.eval_every, self.next_eval = eval_cfg, eval_every, eval_every
-        self.cap, self.cap_cfg, self.lam, self.lam_lr = cap, cap_cfg, lam0, lam_lr
+        self.cap, self.cap_cfg, self.lam, self.lam_step = cap, cap_cfg, lam0, lam_step
         self.probe_every, self.probe_n, self.rollouts, self.cap_margin = probe_every, probe_n, 0, cap_margin
         self.curve, self.lam_history = [], []
 
     def _set_lam(self):
-        for e in self.training_env.envs:
+        venv = self.training_env
+        while not hasattr(venv, "envs"):               # unwrap VecNormalize
+            venv = venv.venv
+        for e in venv.envs:
             e.unwrapped.lam = self.lam
 
     def _on_training_start(self):
@@ -73,21 +87,23 @@ class TrainingCallback(BaseCallback):
         probe["p_attack"] = 0.5                  # more attackers per probe, so a less noisy estimate
         df = evaluate(ppo_policy(self.model), probe, n=self.probe_n, seed=70_000 + 1000 * (self.rollouts % 7))
         rate = df[df.attacker].granted.mean()
-        self.lam = max(0.0, self.lam + self.lam_lr * (rate - self.cap_margin * self.cap))
+        target = self.cap_margin * self.cap
+        step = float(np.clip((rate - target) / target, -self.lam_step, self.lam_step))
+        self.lam = float(np.clip(self.lam * np.exp(step), 1.0, 1e5))
         self.lam_history.append((self.num_timesteps, self.lam, rate))
         self._set_lam()
 
 
 def train_ppo(train_cfg, total_steps, seed, eval_cfg=None, eval_every=None, cap=None, oversample=True,
-              n_steps=256, batch_size=256, p_train=0.5, cap_margin=0.8, lam_lr=2000.0,
+              n_steps=256, batch_size=256, p_train=0.5, cap_margin=0.8, lam_step=0.5, normalize_reward=True,
               learning_rate=3e-4, ent_coef=0.01, n_envs=8):
     """Train masked PPO; with `cap`, PPO-Lagrangian (set train_cfg['c_takeover'] = 0 so lambda is the only price)."""
-    model = MaskablePPO("MlpPolicy", make_vec(train_cfg, n_envs=n_envs, oversample=oversample, p_train=p_train),
-                        gamma=1.0, n_steps=n_steps, batch_size=batch_size, learning_rate=learning_rate,
-                        ent_coef=ent_coef, seed=seed, verbose=0)
-    lam0 = float(np.clip(100 * 0.06 / cap, 100, 1000)) if cap is not None else 100.0   # warm start near the needed price
+    env = make_train_vec(train_cfg, n_envs=n_envs, oversample=oversample, p_train=p_train,
+                         normalize_reward=normalize_reward)
+    model = MaskablePPO("MlpPolicy", env, gamma=1.0, n_steps=n_steps, batch_size=batch_size,
+                        learning_rate=learning_rate, ent_coef=ent_coef, seed=seed, verbose=0)
     cb = TrainingCallback(eval_cfg=eval_cfg or train_cfg, eval_every=eval_every, cap=cap, cap_cfg=train_cfg,
-                          lam0=lam0, lam_lr=lam_lr, cap_margin=cap_margin)
+                          lam0=100.0, lam_step=lam_step, cap_margin=cap_margin)
     model.learn(total_steps, callback=cb)
     return model, cb
 

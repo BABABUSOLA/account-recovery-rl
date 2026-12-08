@@ -132,8 +132,8 @@ git push -u origin main
 
 The notebook's first code cell clones `https://github.com/BABABUSOLA/account-recovery-rl.git`. If you fork or rename the
 repository, change `REPO_URL` there and the badge link at the top of this README. The cell runs the branch named in
-`BRANCH` (`data-calibration` while that pull request is open; set it to `main` after merging) and prints the branch and
-commit it used. If the branch no longer exists on GitHub, it falls back to `main`.
+`BRANCH` (`main` by default; set it to a branch name to test a pull request before merging) and prints the
+branch and commit it used. If the branch no longer exists on GitHub, it falls back to `main`.
 
 **Private repository?** Colab needs a token to clone it:
 1. On GitHub: *Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token*.
