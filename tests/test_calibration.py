@@ -1,5 +1,5 @@
 from recovery_rl.baselines import BayesPolicy, fixed_script
-from recovery_rl.calibration import DESIGN, data_config, parameter_rows, sources_table
+from recovery_rl.calibration import DESIGN, DISABLED_CHECKS, data_config, parameter_rows, sources_table
 from recovery_rl.config import CHECKS, IDX, TYPES, default_config
 from recovery_rl.env import RecoveryEnv
 from recovery_rl.evaluation import evaluate, summarize
@@ -13,8 +13,11 @@ def test_every_pass_rate_has_a_source_and_is_a_probability():
     listed = {r["parameter"] for r in parameter_rows(MEASURED)}
     for k in CHECKS:
         for t in TYPES:
-            assert f"p_pass.{k}.{t}" in listed
             assert 0.0 <= cfg["p_pass"][k][t] <= 1.0
+            if k in DISABLED_CHECKS:
+                assert f"p_pass.{k}.{t}" not in listed and cfg["p_pass"][k][t] == 0.0
+            else:
+                assert f"p_pass.{k}.{t}" in listed
     assert abs(cfg["p_attack"] - 0.1) < 1e-12
     assert cfg["p_pass"]["sms_code"]["atk_sim_swap"] == 0.78
 

@@ -106,10 +106,6 @@ def parameter_rows(rba_measured):
                              "Table 11: replayed-media presentation attacks, 0%-4.9% overall evasion",
                              "attackers without a deepfake; mean of 4 measurements", 0.0, 0.05))
 
-    # ---- waiting period: no measurements, so the check is disabled
-    for t in LEGIT + ATTACK:
-        rows.append(_row(("p_pass", "waiting_period", t), 0.0, NO_DATA, "-", "check disabled; value unused"))
-
     # ---- request context (RBA login dataset, measured in the notebook's Section 2)
     owners, attackers = rba_measured["owners"], rba_measured["attackers"]
     for t in LEGIT:
@@ -152,7 +148,8 @@ def parameter_rows(rba_measured):
     for key in [("r_restore",), ("c_takeover",), ("c_lockout",), ("c_escalate",)]:
         rows.append(_row(key, None, DESIGN, "reward definition", "operator preference; RQ2 varies the price of a takeover"))
     for k in CHECKS:
-        rows.append(_row(("check_cost", k), None, DESIGN, "friction costs", "owner effort in reward units"))
+        if k not in DISABLED_CHECKS:               # disabled checks are never offered, so they have no rows
+            rows.append(_row(("check_cost", k), None, DESIGN, "friction costs", "owner effort in reward units"))
     return rows
 
 
@@ -176,6 +173,9 @@ def data_config(base, rba_measured):
     for r in parameter_rows(rba_measured):
         if r["value"] is not None:
             _set(cfg, r["key"], r["value"])
+    for check in DISABLED_CHECKS:                  # never offered; zeroed so no placeholder value is left behind
+        for t in LEGIT + ATTACK:
+            cfg["p_pass"][check][t] = 0.0
     cfg["disabled_checks"] = list(DISABLED_CHECKS)
     return cfg
 
