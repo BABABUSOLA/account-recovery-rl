@@ -47,16 +47,18 @@ class TrainingCallback(BaseCallback):
     lambda reacts to the takeover rate of the GREEDY policy, the one that is reported, measured every few rollouts
     on a probe of requests with an even attacker mix, and it aims at cap_margin x cap to leave room for noise.
     The update is multiplicative: lambda grows when the rate is above the target and shrinks when it is below, by at
-    most a factor exp(lam_step) per update. An additive update overshot to lambda > 10,000 with the published numbers
+    most a factor exp(lam_step) per update; that bound shrinks linearly to 20% of itself over training, so lambda
+    settles instead of oscillating. An additive update overshot to lambda > 10,000 with the published numbers
     and then could not come back down within the training budget.
     """
 
     def __init__(self, eval_cfg=None, eval_every=None, cap=None, cap_cfg=None, lam0=100.0, lam_step=0.5,
-                 probe_every=5, probe_n=800, cap_margin=0.8):
+                 probe_every=5, probe_n=800, cap_margin=0.8, total_steps=None):
         super().__init__()
         self.eval_cfg, self.eval_every, self.next_eval = eval_cfg, eval_every, eval_every
         self.cap, self.cap_cfg, self.lam, self.lam_step = cap, cap_cfg, lam0, lam_step
         self.probe_every, self.probe_n, self.rollouts, self.cap_margin = probe_every, probe_n, 0, cap_margin
+        self.total_steps = total_steps
         self.curve, self.lam_history = [], []
 
     def _set_lam(self):
@@ -88,7 +90,9 @@ class TrainingCallback(BaseCallback):
         df = evaluate(ppo_policy(self.model), probe, n=self.probe_n, seed=70_000 + 1000 * (self.rollouts % 7))
         rate = df[df.attacker].granted.mean()
         target = self.cap_margin * self.cap
-        step = float(np.clip((rate - target) / target, -self.lam_step, self.lam_step))
+        progress = self.num_timesteps / self.total_steps if self.total_steps else 0.0
+        bound = self.lam_step * max(0.2, 1.0 - progress)
+        step = float(np.clip((rate - target) / target, -bound, bound))
         self.lam = float(np.clip(self.lam * np.exp(step), 1.0, 1e5))
         self.lam_history.append((self.num_timesteps, self.lam, rate))
         self._set_lam()
@@ -103,7 +107,7 @@ def train_ppo(train_cfg, total_steps, seed, eval_cfg=None, eval_every=None, cap=
     model = MaskablePPO("MlpPolicy", env, gamma=1.0, n_steps=n_steps, batch_size=batch_size,
                         learning_rate=learning_rate, ent_coef=ent_coef, seed=seed, verbose=0)
     cb = TrainingCallback(eval_cfg=eval_cfg or train_cfg, eval_every=eval_every, cap=cap, cap_cfg=train_cfg,
-                          lam0=100.0, lam_step=lam_step, cap_margin=cap_margin)
+                          lam0=100.0, lam_step=lam_step, cap_margin=cap_margin, total_steps=total_steps)
     model.learn(total_steps, callback=cb)
     return model, cb
 

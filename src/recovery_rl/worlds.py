@@ -10,6 +10,34 @@ GROUPED_WORLDS = [("nominal", None),
                   ("VPN share", 0.5), ("VPN share", 1.0)]
 
 
+# The values no study has measured (calibration.py uses neutral choices for them). Each world changes one of them.
+UNMEASURED_WORLDS = ([("owner mix", t) for t in LEGIT] + [("attacker mix", t) for t in ATTACK]
+                     + [("phone on file", 0.8), ("phone on file", 0.5), ("device on file", 0.6), ("device on file", 0.3)])
+
+
+def unmeasured_world(cfg, kind, value):
+    """A copy of cfg with one unmeasured value changed: one owner (60%) or attacker (55%) type dominating the mix,
+    or fewer accounts with a phone or a logged-in device on file."""
+    w = deepcopy(cfg)
+    if kind == "owner mix":
+        w["legit_mix"] = {t: (0.6 if t == value else 0.2) for t in LEGIT}
+    elif kind == "attacker mix":
+        w["attack_mix"] = {t: (0.55 if t == value else 0.15) for t in ATTACK}
+    elif kind == "phone on file":
+        w["p_has_phone"] = value
+    elif kind == "device on file":
+        w["p_has_trusted_device"] = value
+    else:
+        raise ValueError(f"unknown unmeasured value: {kind}")
+    return w
+
+
+def world_label(kind, value):
+    if isinstance(value, str):
+        return f"{kind}: mostly {value.replace('owner_', '').replace('atk_', '').replace('_', ' ')}"
+    return f"{kind} {value:.0%}"
+
+
 def scale_odds(p, f):
     """Multiply the odds p / (1 - p) by f."""
     return f * p / (1 - p + f * p)
