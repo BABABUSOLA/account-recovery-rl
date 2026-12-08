@@ -225,6 +225,7 @@ The second code cell prints how many artifacts are stored and their size; expect
 | `STRICT_SEEDS`, `SWEEP_SEEDS` | first seed | exploratory parts; raise before reporting them as findings |
 | `RBA_ROWS` | 2,000,000 | logins read from the RBA dataset |
 | `RUN` | all `True` | switch off Double DQN, the cap sweep, or the two sweeps |
+| `N_WORKERS` | performance cores − 1 | training jobs run at once (Section 2b); 1 means each section trains its own models |
 | `FORCE` | empty | names to recompute even if stored |
 
 ## Runtime on Colab's free CPU
