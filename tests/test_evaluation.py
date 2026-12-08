@@ -4,7 +4,7 @@ from recovery_rl.baselines import BayesPolicy, fixed_script, risk_tiers
 from recovery_rl.config import default_config
 from recovery_rl.evaluation import evaluate, paired, summarize, verdict, wilson
 from recovery_rl.reporting import compare_runs, mean_sd
-from recovery_rl.worlds import perturbed, scale_odds
+from recovery_rl.worlds import UNMEASURED_WORLDS, perturbed, scale_odds, unmeasured_world, world_label
 
 
 def test_wilson_interval_contains_the_estimate():
@@ -49,3 +49,13 @@ def test_worlds():
     assert perturbed(cfg, "nominal", None) == cfg
     assert perturbed(cfg, "attacker share", 0.4)["p_attack"] == 0.4
     assert perturbed(cfg, "VPN share", 1.0)["p_location_match"]["atk_sim_swap"] == 0.95
+
+
+def test_unmeasured_worlds_change_one_value():
+    cfg = default_config()
+    for kind, value in UNMEASURED_WORLDS:
+        w = unmeasured_world(cfg, kind, value)
+        assert abs(sum(w["legit_mix"].values()) - 1) < 1e-9 and abs(sum(w["attack_mix"].values()) - 1) < 1e-9
+        assert world_label(kind, value)
+    assert unmeasured_world(cfg, "owner mix", "owner_lost_phone")["legit_mix"]["owner_lost_phone"] == 0.6
+    assert unmeasured_world(cfg, "phone on file", 0.5)["p_has_phone"] == 0.5
