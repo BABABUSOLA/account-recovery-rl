@@ -39,6 +39,12 @@ def make_train_vec(cfg, n_envs=8, oversample=True, p_train=0.5, normalize_reward
     return VecNormalize(venv, norm_obs=False, norm_reward=True, gamma=1.0) if normalize_reward else venv
 
 
+def make_train_vec_multi(cfgs, p_train=0.5, normalize_reward=True, n_envs=8):
+    """Training environments where copy k uses cfgs[k % len(cfgs)], so one model trains on several worlds at once."""
+    venv = DummyVecEnv([lambda c=cfgs[k % len(cfgs)]: make_env(c, True, p_train) for k in range(n_envs)])
+    return VecNormalize(venv, norm_obs=False, norm_reward=True, gamma=1.0) if normalize_reward else venv
+
+
 def ppo_policy(model):
     """Greedy policy of a trained model, as a function (obs, mask) -> action."""
     return lambda obs, mask: int(model.predict(obs, action_masks=mask, deterministic=True)[0])
