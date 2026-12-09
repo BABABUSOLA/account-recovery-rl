@@ -68,6 +68,7 @@ account-recovery-rl/
 │   ├── ppo.py                      masked PPO, the PPO-Lagrangian callback, cached_ppo()
 │   ├── dqn.py                      Double DQN with action masking, cached_dqn()
 │   ├── adversarial.py              attacker_success(), fictitious play, cached_adversarial()
+│   ├── misspec.py                  correlated attacker skill: the independence model and a skill-aware planner
 │   ├── flexible.py                 adaptive attackers that also choose where to connect from
 │   ├── robust.py                   worst-case training over the published ranges (reward and regret objectives)
 │   ├── triple_q.py                 Triple-Q, a tabular constrained-RL baseline for the takeover cap
@@ -231,6 +232,7 @@ The second code cell prints how many artifacts are stored and their size; expect
 | `RUN` | all `True` | switch off Double DQN, the cap sweep, the extra sweeps, or the attacker-share, registration, or worst-case experiments |
 | `ROBUST_ROUNDS`, `ROBUST_EVAL` | 3; 2,000 | worst-case training rounds, and requests per world when scoring worlds |
 | `LIVENESS_VALUES`, `CAMPAIGN` | 60–5%; 50 days | deepfake pass rates for the better-liveness test; the attack-campaign simulation (Section 11) |
+| `FLEX_SEEDS`, `MISSPEC_WIDE`, `MISSPEC_LEVELS`, `ABROAD_SHARES` | seeds 0–9; 0.1–10; 9; 1%, 10%, 50% | location-choice seeds; the wide skill range and the oracle's skill levels; assumed shares of local attackers |
 | `TRIPLE_Q_EPISODES` | 2,000,000 | simulated requests per Triple-Q training run (Section 8) |
 | `WORST_CASE_OBJECTIVES` | reward, regret | what "worst" means in worst-case training: lowest reward (comparison) or largest gap to the best possible policy (method) |
 | `SHARE_RANGE`, `SHARE_TEST` | 2–50%; 2%, 5%, 20%, 40% | attacker shares the share-aware policy trains on, and is tested at |
@@ -288,6 +290,9 @@ downloads `report_outputs.zip` with all figures and tables. When a run is final,
 | `worst_case_map` | Gap to the best possible policy per world, and where PPO falls furthest short |
 | `flexible_attackers` | Each attacker strategy's success after training against attackers who choose where to connect from |
 | `better_liveness`, `campaign` | What better liveness detection would be worth; estimating the attack level during a campaign |
+| `cap_violations`, `cap_robustness` | Cap violations during training; whether caps survive a shift |
+| `flexible_seeds`, `attackers_abroad` | Location-choice training over ten seeds; shortcuts learned from other location regularities |
+| `misspecification`, `behavior_fingerprints` | Learning vs. planning with the wrong model; what each training choice changes in behavior |
 | `no_vpn_attackers` | Takeovers as attackers stop using VPNs: the learned location shortcut is exploitable |
 | `triple_q_vs_lagrangian`, `device_robustness`, `attack_share_adaptation`, `worst_case_training`, `unmeasured_values` | The extension experiments' main charts |
 

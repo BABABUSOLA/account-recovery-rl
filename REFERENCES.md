@@ -21,6 +21,7 @@ the references already in your extended abstract (for example, the RL-for-authen
 |---|---|
 | Bonneau et al. 2015 [`bonneau2015secrets`] | Security questions are unreliable for owners and guessable by attackers |
 | Thomas et al. 2017 [`thomas2017breaches`] | The scale of breached, phished, and keylogged credentials |
+| Bursztein et al. 2014 [`bursztein2014handcrafted`] | Manual hijackers mostly appear to originate from a handful of countries; motivates the attackers-abroad scenarios (no share is given) |
 | Amft et al. 2023 [`amft2023mfa`] | Deployed MFA recovery procedures are often weak; email access is frequently enough |
 | Ngan et al. 2023, NIST IR 8491 [`ngan2023fatepad`] | Presentation-attack detection varies widely across algorithms |
 
