@@ -3,6 +3,11 @@
 An adversary picks the least favorable values within the widest published ranges (see calibration.py and the
 notebook's Section 2 table), and the defender is fine-tuned on the normal world plus the worst worlds found so far.
 As in the adaptive-attacker training, the round with the best worst case on separate validation worlds is kept.
+
+Two objectives define "least favorable": objective="reward" picks the worlds with the lowest reward, and
+objective="regret" picks the worlds with the largest gap to the best possible policy (the planner that knows each
+world's values). Raw reward mostly measures how hard a world is for every policy; regret measures how far this
+policy falls short of what is achievable there.
 """
 import itertools
 import os
@@ -12,6 +17,7 @@ from copy import deepcopy
 import numpy as np
 from sb3_contrib import MaskablePPO
 
+from .baselines import BayesPolicy
 from .calibration import TARGETED_TYPES
 from .config import LEGIT
 from .evaluation import evaluate, summarize
@@ -57,36 +63,49 @@ def _rewards(policy, worlds, n):
     return [float(summarize(evaluate(policy, w, n=n))["avg reward"]) for _, w in worlds]
 
 
-def worst_case_training(base_model_path, cfg, rounds=3, steps_per_round=100_000, n_eval=2000, worst_k=2, n_val=16,
-                        val_seed=1, p_train=0.5, learning_rate=1e-4, ent_coef=0.001):
+def _best_possible(worlds, n):
+    """Reward of the planner that knows each world's values: the best achievable in that world."""
+    return [float(summarize(evaluate(BayesPolicy(w, depth=None), w, n=n))["avg reward"]) for _, w in worlds]
+
+
+def worst_case_training(base_model_path, cfg, objective="regret", rounds=3, steps_per_round=100_000, n_eval=2000,
+                        worst_k=2, n_val=16, val_seed=1, p_train=0.5, learning_rate=1e-4, ent_coef=0.001):
     """Fine-tune a PPO defender against the worst worlds within the published ranges.
 
     Each round scores the current policy in all 32 corner worlds, adds the worst_k corners not chosen yet to the
     training set, and fine-tunes on 4 copies of the normal world plus 4 copies cycling through the chosen worlds.
-    The round with the best worst-case reward on n_val random validation worlds is kept. Returns (model, meta).
+    "Worst" means lowest reward (objective="reward") or largest gap to the best possible policy (objective="regret");
+    the round kept is the one with the best worst case, by the same measure, on n_val random validation worlds.
+    Returns (model, meta).
     """
+    assert objective in ("reward", "regret"), objective
     corners = corner_worlds(cfg)
     validation = random_worlds(cfg, n_val, val_seed)
+    best_corner, best_val = _best_possible(corners, n_eval), _best_possible(validation, n_eval)   # computed once
     model = MaskablePPO.load(base_model_path, env=make_train_vec_multi([cfg], p_train=p_train),
                              custom_objects={"learning_rate": learning_rate, "lr_schedule": lambda _: learning_rate})
     model.ent_coef = ent_coef
     best_path = os.path.join(tempfile.mkdtemp(), "best.zip")
-    chosen, log, best_val, best_round = [], [], None, 0
+    chosen, log, best_score, best_round = [], [], None, 0
     for rnd in range(rounds + 1):
         policy = ppo_policy(model)
         corner_rewards = _rewards(policy, corners, n_eval)
         val_rewards = _rewards(policy, validation, n_eval)
-        log.append({"round": rnd, "worst corner reward": min(corner_rewards),
-                    "worst validation reward": min(val_rewards),
+        corner_gaps = [b - r for b, r in zip(best_corner, corner_rewards)]
+        val_gaps = [b - r for b, r in zip(best_val, val_rewards)]
+        log.append({"round": rnd, "worst corner reward": min(corner_rewards), "largest corner gap": max(corner_gaps),
+                    "worst validation reward": min(val_rewards), "largest validation gap": max(val_gaps),
                     "mean validation reward": float(np.mean(val_rewards)), "adversarial worlds": len(chosen)})
-        if best_val is None or min(val_rewards) > best_val:
-            best_val, best_round = min(val_rewards), rnd
+        score = min(val_rewards) if objective == "reward" else -max(val_gaps)     # higher is better
+        if best_score is None or score > best_score:
+            best_score, best_round = score, rnd
             model.save(best_path)
-        print(f"  round {rnd}: worst corner reward {min(corner_rewards):.2f}, "
-              f"worst validation reward {min(val_rewards):.2f}")
+        print(f"  {objective}, round {rnd}: corners: worst reward {min(corner_rewards):.2f}, largest gap "
+              f"{max(corner_gaps):.2f} | validation: worst reward {min(val_rewards):.2f}, largest gap {max(val_gaps):.2f}")
         if rnd == rounds:
             break
-        for i in np.argsort(corner_rewards):                       # worst corners first
+        badness = [-r for r in corner_rewards] if objective == "reward" else corner_gaps
+        for i in np.argsort(badness)[::-1]:                        # worst corners first
             if len(chosen) >= worst_k * (rnd + 1):
                 break
             if int(i) not in chosen:
@@ -95,7 +114,8 @@ def worst_case_training(base_model_path, cfg, rounds=3, steps_per_round=100_000,
         env_cfgs = [cfg] * 4 + [adversarial[k % len(adversarial)] for k in range(4)]
         model.set_env(make_train_vec_multi(env_cfgs, p_train=p_train))
         model.learn(steps_per_round, reset_num_timesteps=False)
-    meta = {"log": log, "best_round": best_round, "adversarial worlds": [list(corners[i][0]) for i in chosen]}
+    meta = {"objective": objective, "log": log, "best_round": best_round,
+            "adversarial worlds": [list(corners[i][0]) for i in chosen]}
     return MaskablePPO.load(best_path, device="cpu"), meta
 
 

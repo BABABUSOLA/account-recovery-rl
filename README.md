@@ -226,6 +226,7 @@ The second code cell prints how many artifacts are stored and their size; expect
 | `RBA_ROWS` | 2,000,000 | logins read from the RBA dataset |
 | `RUN` | all `True` | switch off Double DQN, the cap sweep, the extra sweeps, or the attacker-share, registration, or worst-case experiments |
 | `ROBUST_ROUNDS`, `ROBUST_EVAL` | 3; 2,000 | worst-case training rounds, and requests per world when scoring worlds |
+| `WORST_CASE_OBJECTIVES` | reward, regret | what "worst" means in worst-case training: lowest reward (comparison) or largest gap to the best possible policy (method) |
 | `SHARE_RANGE`, `SHARE_TEST` | 2–50%; 2%, 5%, 20%, 40% | attacker shares the share-aware policy trains on, and is tested at |
 | `N_WORKERS` | performance cores − 1 | training jobs run at once (Section 2b); 1 means each section trains its own models |
 | `FORCE` | empty | names to recompute even if stored |

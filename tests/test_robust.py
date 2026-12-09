@@ -25,9 +25,11 @@ def test_worlds_stay_within_the_ranges():
     assert world_with(cfg, [g[2] for g in RANGE_GROUPS])["p_pass"]["selfie_check"]["atk_deepfake"] == 0.52
 
 
-def test_worst_case_training_runs(tmp_path):
+def test_worst_case_training_runs_for_both_objectives(tmp_path):
     store = ArtifactStore(tmp_path, "test")
     _, base_meta = cached_ppo(store, "tiny_base", default_config(), 512, 0, n_steps=64, batch_size=64)
-    _, meta = cached_worst_case(store, "tiny_robust", base_meta, default_config(), rounds=1, steps_per_round=512,
-                                n_eval=20, n_val=2)
-    assert len(meta["log"]) == 2 and meta["best_round"] in (0, 1) and len(meta["adversarial worlds"]) == 2
+    for objective in ("reward", "regret"):
+        _, meta = cached_worst_case(store, f"tiny_robust_{objective}", base_meta, default_config(), objective=objective,
+                                    rounds=1, steps_per_round=512, n_eval=20, n_val=2)
+        assert meta["objective"] == objective and len(meta["log"]) == 2 and meta["best_round"] in (0, 1)
+        assert len(meta["adversarial worlds"]) == 2 and "largest validation gap" in meta["log"][0]
