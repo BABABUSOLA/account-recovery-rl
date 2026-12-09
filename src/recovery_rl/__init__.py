@@ -11,6 +11,7 @@ reporting    formatting helpers for tables
 ppo          masked PPO and PPO-Lagrangian training
 dqn          Double DQN with action masking
 adversarial  adaptive attackers via fictitious play
+flexible     adaptive attackers that also choose where to connect from
 robust       worst-case training over the published ranges
 triple_q     Triple-Q, a tabular constrained-RL baseline for the takeover cap
 parallel     training many models at once, one process per job
