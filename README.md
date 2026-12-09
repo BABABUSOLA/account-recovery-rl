@@ -277,6 +277,14 @@ downloads `report_outputs.zip` with all figures and tables. When a run is final,
 | `strict_tradeoff` | Stricter takeover penalties with every attacker on a VPN (RQ4) |
 | `sensitivity_tornado` | Change in PPO's takeover rate when one check's pass rates change |
 | `attacker_strength_robustness` | Nominal vs. correlated-skill PPO as attackers get stronger |
+| `security_usability` | Every policy on one chart: takeovers vs. owners recovered, with the best possible trade-off |
+| `pass_rate_heatmap`, `parameter_sources` | The published pass rates as a heat map; where the numbers come from |
+| `granted_heatmap`, `decision_paths` | Who gets in under each policy; PPO's most common decision paths |
+| `adaptive_attackers_rounds` | Each attacker type's success across adaptive-attacker training rounds |
+| `verdict_grid` | Whether PPO's advantages hold in each sensitivity world |
+| `device_dumbbell`, `attack_share_dumbbell` | Before-and-after views of the missing-device and share-aware experiments |
+| `worst_case_map` | Gap to the best possible policy per world, and where PPO falls furthest short |
+| `triple_q_vs_lagrangian`, `device_robustness`, `attack_share_adaptation`, `worst_case_training`, `unmeasured_values` | The extension experiments' main charts |
 
 For the course submission, also download the executed notebook from Colab (*File → Download → Download .ipynb*), or
 save a copy to GitHub under `results/` with a name such as `account_recovery_rl_executed.ipynb`.
