@@ -31,6 +31,10 @@ REPORT_RC = {
     "lines.markersize": 6,
 }
 MIN_FONT_SIZE = 9  # no text in a saved figure is smaller than this
+# Figures are drawn wider than they print. Text is enlarged in proportion to the drawing width
+# (up to MAX_TEXT_SCALE), so that it prints at a readable size once the figure fits the page.
+PRINT_WIDTH_IN = 6.5
+MAX_TEXT_SCALE = 1.8
 
 # One color per policy, used in every figure. Each pattern is matched against a plot's label
 # (case-insensitive); a policy is recolored only if exactly one curve in that panel matches,
@@ -167,16 +171,67 @@ def _restyle(fig):
             text.set_fontsize(MIN_FONT_SIZE)
 
 
+def _wrap_long_labels(fig):
+    """Wrap axis labels and panel titles that are wider than their panel; return True if any changed."""
+    import textwrap
+    renderer = fig.canvas.get_renderer()
+    changed = False
+    for ax in fig.axes:
+        box = ax.get_window_extent(renderer)
+        for label, room, size in [(ax.xaxis.label, box.width, "width"), (ax.title, box.width, "width"),
+                                  (ax.yaxis.label, box.height, "height")]:
+            text = label.get_text()
+            if not text or "\n" in text:
+                continue
+            extent = getattr(label.get_window_extent(renderer), size)
+            if extent > 1.02 * room:
+                chars = max(10, int(len(text) * room / extent))
+                label.set_text(textwrap.fill(text, chars))
+                changed = True
+    return changed
+
+
+def _scale_for_print(fig):
+    """Enlarge text, lines and markers of a wide figure, then re-lay out its panels."""
+    scale = min(max(fig.get_figwidth() / PRINT_WIDTH_IN, 1.0), MAX_TEXT_SCALE)
+    if scale <= 1.0:
+        return
+    for text in fig.findobj(Text):
+        if text.get_text():
+            text.set_fontsize(text.get_fontsize() * scale)
+    thicker = scale ** 0.5
+    for line in fig.findobj(Line2D):
+        line.set_linewidth(line.get_linewidth() * thicker)
+        line.set_markersize(line.get_markersize() * thicker)
+    for ax in fig.axes:
+        ax.tick_params(width=0.8 * thicker, length=3.5 * thicker)
+    try:
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            fig.set_layout_engine("constrained")
+            fig.canvas.draw()
+            if _wrap_long_labels(fig):
+                fig.canvas.draw()
+    except Exception:
+        try:
+            fig.set_layout_engine(None)
+            fig.tight_layout()
+        except Exception:
+            pass
+
+
 def save_figure(name, fig_dir="figures", dpi=200, style=True):
     """Save the current figure as a PNG (for slides and the notebook) and a PDF (for LaTeX).
 
-    With style=True (the default), the report style is applied first: readable fonts,
-    one color per policy, and no figure-level title.
+    With style=True (the default), the report style is applied first: readable fonts that are
+    enlarged for wide figures, one color per policy, and no figure-level title.
     """
     os.makedirs(fig_dir, exist_ok=True)
     fig = plt.gcf()
     if style:
         _restyle(fig)
+        _scale_for_print(fig)
     fig.savefig(os.path.join(fig_dir, f"{name}.png"), dpi=dpi, bbox_inches="tight")
     fig.savefig(os.path.join(fig_dir, f"{name}.pdf"), bbox_inches="tight")
 
