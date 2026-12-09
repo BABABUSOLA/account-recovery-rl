@@ -68,6 +68,9 @@ account-recovery-rl/
 │   ├── ppo.py                      masked PPO, the PPO-Lagrangian callback, cached_ppo()
 │   ├── dqn.py                      Double DQN with action masking, cached_dqn()
 │   ├── adversarial.py              attacker_success(), fictitious play, cached_adversarial()
+│   ├── robust.py                   worst-case training over the published ranges (reward and regret objectives)
+│   ├── triple_q.py                 Triple-Q, a tabular constrained-RL baseline for the takeover cap
+│   ├── parallel.py                 trains many models at once, one process per job
 │   ├── worlds.py                   perturbed worlds for the sensitivity and VPN experiments
 │   ├── rba.py                      RBA dataset download, context measurement, calibration
 │   ├── store.py                    ArtifactStore: fingerprints, code hashes, atomic save and load
@@ -226,6 +229,7 @@ The second code cell prints how many artifacts are stored and their size; expect
 | `RBA_ROWS` | 2,000,000 | logins read from the RBA dataset |
 | `RUN` | all `True` | switch off Double DQN, the cap sweep, the extra sweeps, or the attacker-share, registration, or worst-case experiments |
 | `ROBUST_ROUNDS`, `ROBUST_EVAL` | 3; 2,000 | worst-case training rounds, and requests per world when scoring worlds |
+| `TRIPLE_Q_EPISODES` | 2,000,000 | simulated requests per Triple-Q training run (Section 8) |
 | `WORST_CASE_OBJECTIVES` | reward, regret | what "worst" means in worst-case training: lowest reward (comparison) or largest gap to the best possible policy (method) |
 | `SHARE_RANGE`, `SHARE_TEST` | 2–50%; 2%, 5%, 20%, 40% | attacker shares the share-aware policy trains on, and is tested at |
 | `N_WORKERS` | performance cores − 1 | training jobs run at once (Section 2b); 1 means each section trains its own models |
