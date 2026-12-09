@@ -13,7 +13,8 @@ class RecoveryEnv(gym.Env):
 
     Hidden state: the requester type (owner or attacker).
     Observation: [location_match, known_device, has_phone, has_trusted_device,
-                  6 check results (+1 passed, -1 failed, 0 not tried), checks_used / 6]
+                  6 check results (+1 passed, -1 failed, 0 not tried), checks_used / 6,
+                  and, if cfg["observe_attack_share"], log10(attacker share) + 1 clipped to [-1, 1]]
     Actions: 6 verification checks + grant / deny / escalate.
     """
 
@@ -23,18 +24,24 @@ class RecoveryEnv(gym.Env):
         super().__init__()
         self.cfg = deepcopy(cfg) if cfg is not None else default_config()
         self.lam = 0.0   # extra takeover penalty, set by the PPO-Lagrangian callback
-        self.observation_space = spaces.Box(-1.0, 1.0, shape=(4 + N_CHECKS + 1,), dtype=np.float32)
+        self.p_true = self.cfg["p_attack"]
+        n_obs = 4 + N_CHECKS + 1 + (1 if self.cfg.get("observe_attack_share") else 0)
+        self.observation_space = spaces.Box(-1.0, 1.0, shape=(n_obs,), dtype=np.float32)
         self.action_space = spaces.Discrete(N_ACTIONS)
 
     def _sample_requester(self):
         c, rng = self.cfg, self.np_random
-        mix = c["attack_mix"] if rng.random() < c["p_attack"] else c["legit_mix"]
+        p_sample = c.get("sampling_p_attack") or self.p_true      # training oversamples attackers; see make_env
+        mix = c["attack_mix"] if rng.random() < p_sample else c["legit_mix"]
         names = list(mix)
         probs = np.array([mix[n] for n in names], dtype=float)
         return names[rng.choice(len(names), p=probs / probs.sum())]
 
     def _obs(self):
-        return np.concatenate([self.ctx, self.results, [self.n_checks / N_CHECKS]]).astype(np.float32)
+        parts = [self.ctx, self.results, [self.n_checks / N_CHECKS]]
+        if self.cfg.get("observe_attack_share"):
+            parts.append([float(np.clip(np.log10(self.p_true) + 1.0, -1.0, 1.0))])
+        return np.concatenate(parts).astype(np.float32)
 
     def action_masks(self):
         m = np.ones(N_ACTIONS, dtype=bool)
@@ -50,6 +57,11 @@ class RecoveryEnv(gym.Env):
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
         c, rng = self.cfg, self.np_random
+        if c.get("p_attack_range") is not None:                 # the attacker share of this episode
+            lo, hi = c["p_attack_range"]
+            self.p_true = float(np.exp(rng.uniform(np.log(lo), np.log(hi))))
+        else:
+            self.p_true = c["p_attack"]
         t = self.requester = self._sample_requester()
         self.is_attacker = t in ATTACK
         vpn_rate = c["attacker_vpn_rate"] if c["vpn_range"] is None else rng.uniform(*c["vpn_range"])
@@ -121,11 +133,17 @@ class Reweight(gym.Wrapper):
 
     def __init__(self, env, p_true, p_train):
         super().__init__(env)
+        self.p_train = p_train
         self.w_attacker, self.w_owner = p_true / p_train, (1 - p_true) / (1 - p_train)
 
     def reset(self, **kwargs):
         obs, info = self.env.reset(**kwargs)
-        self.w = self.w_attacker if self.env.unwrapped.is_attacker else self.w_owner
+        env = self.env.unwrapped
+        if env.cfg.get("sampling_p_attack") is not None:         # the share varies by episode: weight by this one's
+            p = env.p_true
+            self.w = p / self.p_train if env.is_attacker else (1 - p) / (1 - self.p_train)
+        else:
+            self.w = self.w_attacker if env.is_attacker else self.w_owner
         return obs, info
 
     def step(self, action):

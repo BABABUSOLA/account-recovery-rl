@@ -54,3 +54,12 @@ def test_fictitious_play_runs(tmp_path):
     assert len(meta["log"]) == 2 and meta["best_round"] in (0, 1)
     rates = attacker_success(ppo_policy(model), default_config(), n=100)
     assert np.all((rates >= 0) & (rates <= 1))
+
+
+def test_share_aware_ppo_trains(tmp_path):
+    cfg = default_config()
+    cfg["p_attack_range"], cfg["observe_attack_share"] = (0.02, 0.5), True
+    model, meta = cached_ppo(ArtifactStore(tmp_path, "test"), "tiny_share", cfg, 1024, 0, **TINY_PPO)
+    env = RecoveryEnv({**cfg, "p_attack_range": None, "p_attack": 0.4})
+    obs, _ = env.reset(seed=0)
+    assert obs.shape == (12,) and env.action_masks()[ppo_policy(model)(obs, env.action_masks())]

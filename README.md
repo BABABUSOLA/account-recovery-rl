@@ -218,13 +218,16 @@ The second code cell prints how many artifacts are stored and their size; expect
 | `REPO_URL` | your repository | where Colab clones the code from |
 | `FAST_MODE` | `False` | tiny runs for smoke tests, stored under `fast/` |
 | `SEEDS` | `[0, 1, 2]` | seeds for the main comparison, the ablation, Double DQN, and the caps |
-| `STEPS` | 300k per run, 600k per capped run, 100k per adversarial round | training budget |
+| `STEPS` | 300k per run; 600k per capped, share-aware, or registration run; 100k per adversarial or worst-case round | training budget |
 | `CAPS`, `FRONTIER_CAPS` | 5%, 10%, 20%; plus 7%, 15% | takeover-rate caps for PPO-Lagrangian and the cap sweep (the feasible range with published numbers) |
 | `N_EVAL`, `N_EVAL_CAP`, `N_SWEEP` | 10,000; 30,000; 5,000 | simulated requests per evaluation, per capped evaluation, and per one-at-a-time world |
 | `ADV_SEEDS`, `VPN_SEEDS` | all seeds | seeds for RQ3 and RQ4 |
 | `STRICT_SEEDS`, `SWEEP_SEEDS` | all seeds | stricter penalties, cap sweep, and attacker-skill training |
 | `RBA_ROWS` | 2,000,000 | logins read from the RBA dataset |
-| `RUN` | all `True` | switch off Double DQN, the cap sweep, or the two sweeps |
+| `RUN` | all `True` | switch off Double DQN, the cap sweep, the extra sweeps, or the attacker-share, registration, or worst-case experiments |
+| `ROBUST_ROUNDS`, `ROBUST_EVAL` | 3; 2,000 | worst-case training rounds, and requests per world when scoring worlds |
+| `WORST_CASE_OBJECTIVES` | reward, regret | what "worst" means in worst-case training: lowest reward (comparison) or largest gap to the best possible policy (method) |
+| `SHARE_RANGE`, `SHARE_TEST` | 2–50%; 2%, 5%, 20%, 40% | attacker shares the share-aware policy trains on, and is tested at |
 | `N_WORKERS` | performance cores − 1 | training jobs run at once (Section 2b); 1 means each section trains its own models |
 | `FORCE` | empty | names to recompute even if stored |
 

@@ -34,6 +34,10 @@ def adversarial_job(name, base_meta, cfg, **kwargs):
     return {"kind": "adversarial", "name": name, "base_meta": base_meta, "cfg": cfg, "kwargs": kwargs}
 
 
+def robust_job(name, base_meta, cfg, **kwargs):
+    return {"kind": "robust", "name": name, "base_meta": base_meta, "cfg": cfg, "kwargs": kwargs}
+
+
 def _run(job, base, run_name, force):
     """Runs in a separate process: train the job (or load it if stored) and save it to the store."""
     import torch
@@ -47,9 +51,14 @@ def _run(job, base, run_name, force):
     elif job["kind"] == "dqn":
         from .dqn import cached_dqn
         cached_dqn(store, job["name"], job["train_cfg"], job["steps"], job["seed"], **job["kwargs"])
-    else:
+    elif job["kind"] == "adversarial":
         from .adversarial import cached_adversarial
         cached_adversarial(store, job["name"], job["base_meta"], job["cfg"], **job["kwargs"])
+    elif job["kind"] == "robust":
+        from .robust import cached_worst_case
+        cached_worst_case(store, job["name"], job["base_meta"], job["cfg"], **job["kwargs"])
+    else:
+        raise ValueError(f"unknown job kind: {job['kind']}")
     return job["name"], time.time() - t0
 
 

@@ -55,3 +55,36 @@ def test_attacker_skill_changes_attackers_only():
         else:
             assert a.would_pass == b.would_pass
     assert skilled_passes > base_passes
+
+
+def test_attack_share_observation_and_per_episode_share():
+    cfg = default_config()
+    cfg["p_attack_range"], cfg["observe_attack_share"] = (0.02, 0.5), True
+    env = RecoveryEnv(cfg)
+    check_env(env)
+    shares = []
+    for s in range(200):
+        obs, _ = env.reset(seed=s)
+        assert obs.shape == (12,) and abs(obs[-1] - min(1.0, max(-1.0, np.log10(env.p_true) + 1))) < 1e-6
+        shares.append(env.p_true)
+    assert 0.02 <= min(shares) < 0.05 and 0.3 < max(shares) <= 0.5
+
+
+def test_share_is_unchanged_for_existing_configs():
+    a = RecoveryEnv(default_config())
+    obs, _ = a.reset(seed=3)
+    assert obs.shape == (11,) and a.p_true == default_config()["p_attack"]
+
+
+def test_oversampling_weights_follow_each_episodes_share():
+    cfg = default_config()
+    cfg["p_attack_range"], cfg["observe_attack_share"], cfg["sampling_p_attack"] = (0.02, 0.5), True, 0.5
+    w = Reweight(RecoveryEnv(cfg), p_true=0.25, p_train=0.5)
+    attackers = 0
+    for s in range(400):
+        w.reset(seed=s)
+        e = w.unwrapped
+        expected = e.p_true / 0.5 if e.is_attacker else (1 - e.p_true) / 0.5
+        assert abs(w.w - expected) < 1e-12
+        attackers += e.is_attacker
+    assert 150 < attackers < 250            # requesters are sampled at the training share, 0.5
