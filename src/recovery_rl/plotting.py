@@ -10,9 +10,10 @@ import re
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.collections import PathCollection
-from matplotlib.container import BarContainer
+from matplotlib.collections import LineCollection, PathCollection
+from matplotlib.container import BarContainer, ErrorbarContainer
 from matplotlib.lines import Line2D
+from matplotlib.offsetbox import DrawingArea, HPacker, TextArea
 from matplotlib.patches import Patch
 from matplotlib.text import Text
 
@@ -47,6 +48,10 @@ POLICY_COLORS = [
     (r"^triple-q.*$", "#c71585"),  # Triple-Q: magenta
 ]
 
+# Several PPO seeds in one panel get shades of PPO's blue instead of unrelated colors.
+PPO_SEED_PATTERN = r"^ppo seed (\d+)$"
+PPO_SEED_SHADES = ["#1f4e9c", "#4a7fd0", "#8fb3e8", "#0b2a5c", "#6f97d8"]
+
 # Legend names that should match the report's wording.
 LABEL_RENAMES = {"PPO (ours)": "PPO"}
 
@@ -76,9 +81,19 @@ def _paint(artist, color):
         if str(artist.get_markerfacecolor()).lower() != "none":
             artist.set_markerfacecolor(color)
         artist.set_markeredgecolor(color)
+    elif isinstance(artist, ErrorbarContainer):
+        data_line, caplines, barlinecols = artist.lines
+        if data_line is not None:
+            _paint(data_line, color)
+        for line in caplines:
+            line.set_color(color)
+        for collection in barlinecols:
+            collection.set_color(color)
     elif isinstance(artist, BarContainer):
         for patch in artist.patches:
             patch.set_facecolor(color)
+    elif isinstance(artist, LineCollection):
+        artist.set_color(color)
     elif isinstance(artist, Patch):
         artist.set_facecolor(color)
     elif isinstance(artist, PathCollection):
@@ -90,44 +105,63 @@ def _paint(artist, color):
 
 def _labeled_artists(ax):
     artists = [a for a in ax.get_lines() if not a.get_label().startswith("_")]
-    artists += [c for c in ax.containers if isinstance(c, BarContainer) and not str(c.get_label()).startswith("_")]
+    artists += [c for c in ax.containers if isinstance(c, (BarContainer, ErrorbarContainer)) and not str(c.get_label()).startswith("_")]
     artists += [c for c in ax.collections if isinstance(c, PathCollection) and not c.get_label().startswith("_")]
     return artists
 
 
-def _legend_handles(legend):
-    return getattr(legend, "legend_handles", None) or getattr(legend, "legendHandles", [])
+def _legend_entries(legend):
+    """Yield (text, drawn artists) for each legend entry, whatever kind of marker it uses."""
+    for packer in legend.findobj(match=HPacker):
+        children = packer.get_children()
+        if len(children) == 2 and isinstance(children[0], DrawingArea) and isinstance(children[1], TextArea):
+            yield children[1].get_text(), children[0].get_children()
 
 
 def _restyle(fig):
-    # 1. One color per policy, only where a policy appears once in a panel.
     for ax in fig.axes:
+        artists = _labeled_artists(ax)
+        colors = {}
+        # 1. One color per policy, only where a policy appears once in a panel.
         by_color = {}
-        for artist in _labeled_artists(ax):
+        for artist in artists:
             color = _role_color(artist.get_label())
             if color:
                 by_color.setdefault(color, []).append(artist)
-        allowed = {color for color, group in by_color.items() if len(group) == 1}
-        for color in allowed:
-            _paint(by_color[color][0], color)
+        for color, group in by_color.items():
+            if len(group) == 1:
+                colors[group[0].get_label()] = color
+        # 2. Several PPO seeds: shades of PPO's blue.
+        seeds = [a for a in artists if re.match(PPO_SEED_PATTERN, a.get_label().strip().lower())]
+        seeds.sort(key=lambda a: int(re.match(PPO_SEED_PATTERN, a.get_label().strip().lower()).group(1)))
+        for k, artist in enumerate(seeds):
+            colors[artist.get_label()] = PPO_SEED_SHADES[k % len(PPO_SEED_SHADES)]
+        for artist in artists:
+            if artist.get_label() in colors:
+                _paint(artist, colors[artist.get_label()])
         legend = ax.get_legend()
         if legend is not None:
-            for text, handle in zip(legend.get_texts(), _legend_handles(legend)):
-                color = _role_color(text.get_text())
-                if color in allowed:
-                    _paint(handle, color)
-    # 2. Legend names that match the report.
+            for text, drawn in _legend_entries(legend):
+                if text in colors:
+                    for artist in drawn:
+                        _paint(artist, colors[text])
+    # 3. Legend names that match the report.
     for legend in [ax.get_legend() for ax in fig.axes] + list(fig.legends):
         if legend is None:
             continue
         for text in legend.get_texts():
             if text.get_text() in LABEL_RENAMES:
                 text.set_text(LABEL_RENAMES[text.get_text()])
-    # 3. No figure-level title: the caption in the report says what the figure shows.
+    # 4. No figure title: the caption in the report says what the figure shows. A single-panel
+    #    figure's panel title is its figure title; multi-panel figures keep their panel titles.
     if getattr(fig, "_suptitle", None) is not None:
         fig._suptitle.remove()
         fig._suptitle = None
-    # 4. No text smaller than the minimum.
+    panels = [ax for ax in fig.axes if getattr(ax, "_colorbar", None) is None and ax.get_label() != "<colorbar>"]
+    if len(panels) == 1:
+        for loc in ("center", "left", "right"):
+            panels[0].set_title("", loc=loc)
+    # 5. No text smaller than the minimum.
     for text in fig.findobj(Text):
         if text.get_text() and text.get_fontsize() < MIN_FONT_SIZE:
             text.set_fontsize(MIN_FONT_SIZE)
