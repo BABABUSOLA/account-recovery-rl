@@ -38,6 +38,11 @@ def robust_job(name, base_meta, cfg, **kwargs):
     return {"kind": "robust", "name": name, "base_meta": base_meta, "cfg": cfg, "kwargs": kwargs}
 
 
+def triple_q_job(name, train_cfg, cap, episodes, seed, **kwargs):
+    return {"kind": "triple_q", "name": name, "train_cfg": train_cfg, "cap": cap, "episodes": episodes, "seed": seed,
+            "kwargs": kwargs}
+
+
 def _run(job, base, run_name, force):
     """Runs in a separate process: train the job (or load it if stored) and save it to the store."""
     import torch
@@ -57,6 +62,9 @@ def _run(job, base, run_name, force):
     elif job["kind"] == "robust":
         from .robust import cached_worst_case
         cached_worst_case(store, job["name"], job["base_meta"], job["cfg"], **job["kwargs"])
+    elif job["kind"] == "triple_q":
+        from .triple_q import cached_triple_q
+        cached_triple_q(store, job["name"], job["train_cfg"], job["cap"], job["episodes"], job["seed"], **job["kwargs"])
     else:
         raise ValueError(f"unknown job kind: {job['kind']}")
     return job["name"], time.time() - t0

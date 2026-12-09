@@ -35,7 +35,7 @@ the references already in your extended abstract (for example, the RL-for-authen
 | Towers et al. 2024 [`towers2024gymnasium`] | Gymnasium environment interface |
 | Mnih et al. 2015 [`mnih2015dqn`]; van Hasselt et al. 2016 [`vanhasselt2016double`] | DQN and Double DQN |
 | Altman 1999 [`altman1999cmdp`]; Ray et al. 2019 [`ray2019safety`] | Constrained MDPs; PPO-Lagrangian |
-| Wei et al. 2022 [`wei2022tripleq`] | Triple-Q (constrained RL with zero violation; related work and next steps) |
+| Wei et al. 2022 [`wei2022tripleq`] | Triple-Q, the tabular constrained baseline for the takeover cap (Section 8) |
 | Brown 1951 [`brown1951fictitious`] | Fictitious play for adaptive attackers |
 | Wilson 1927 [`wilson1927`] | Wilson confidence intervals for takeover rates |
 

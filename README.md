@@ -68,6 +68,9 @@ account-recovery-rl/
 │   ├── ppo.py                      masked PPO, the PPO-Lagrangian callback, cached_ppo()
 │   ├── dqn.py                      Double DQN with action masking, cached_dqn()
 │   ├── adversarial.py              attacker_success(), fictitious play, cached_adversarial()
+│   ├── robust.py                   worst-case training over the published ranges (reward and regret objectives)
+│   ├── triple_q.py                 Triple-Q, a tabular constrained-RL baseline for the takeover cap
+│   ├── parallel.py                 trains many models at once, one process per job
 │   ├── worlds.py                   perturbed worlds for the sensitivity and VPN experiments
 │   ├── rba.py                      RBA dataset download, context measurement, calibration
 │   ├── store.py                    ArtifactStore: fingerprints, code hashes, atomic save and load
@@ -226,6 +229,7 @@ The second code cell prints how many artifacts are stored and their size; expect
 | `RBA_ROWS` | 2,000,000 | logins read from the RBA dataset |
 | `RUN` | all `True` | switch off Double DQN, the cap sweep, the extra sweeps, or the attacker-share, registration, or worst-case experiments |
 | `ROBUST_ROUNDS`, `ROBUST_EVAL` | 3; 2,000 | worst-case training rounds, and requests per world when scoring worlds |
+| `TRIPLE_Q_EPISODES` | 2,000,000 | simulated requests per Triple-Q training run (Section 8) |
 | `WORST_CASE_OBJECTIVES` | reward, regret | what "worst" means in worst-case training: lowest reward (comparison) or largest gap to the best possible policy (method) |
 | `SHARE_RANGE`, `SHARE_TEST` | 2–50%; 2%, 5%, 20%, 40% | attacker shares the share-aware policy trains on, and is tested at |
 | `N_WORKERS` | performance cores − 1 | training jobs run at once (Section 2b); 1 means each section trains its own models |
@@ -273,6 +277,15 @@ downloads `report_outputs.zip` with all figures and tables. When a run is final,
 | `strict_tradeoff` | Stricter takeover penalties with every attacker on a VPN (RQ4) |
 | `sensitivity_tornado` | Change in PPO's takeover rate when one check's pass rates change |
 | `attacker_strength_robustness` | Nominal vs. correlated-skill PPO as attackers get stronger |
+| `security_usability` | Every policy on one chart: takeovers vs. owners recovered, with the best possible trade-off |
+| `pass_rate_heatmap`, `parameter_sources` | The published pass rates as a heat map; where the numbers come from |
+| `granted_heatmap`, `decision_paths` | Who gets in under each policy; PPO's most common decision paths |
+| `adaptive_attackers_rounds` | Each attacker type's success across adaptive-attacker training rounds |
+| `verdict_grid` | Whether PPO's advantages hold in each sensitivity world |
+| `device_dumbbell`, `attack_share_dumbbell` | Before-and-after views of the missing-device and share-aware experiments |
+| `worst_case_map` | Gap to the best possible policy per world, and where PPO falls furthest short |
+| `no_vpn_attackers` | Takeovers as attackers stop using VPNs: the learned location shortcut is exploitable |
+| `triple_q_vs_lagrangian`, `device_robustness`, `attack_share_adaptation`, `worst_case_training`, `unmeasured_values` | The extension experiments' main charts |
 
 For the course submission, also download the executed notebook from Colab (*File → Download → Download .ipynb*), or
 save a copy to GitHub under `results/` with a name such as `account_recovery_rl_executed.ipynb`.
