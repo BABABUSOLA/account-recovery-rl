@@ -284,6 +284,7 @@ downloads `report_outputs.zip` with all figures and tables. When a run is final,
 | `verdict_grid` | Whether PPO's advantages hold in each sensitivity world |
 | `device_dumbbell`, `attack_share_dumbbell` | Before-and-after views of the missing-device and share-aware experiments |
 | `worst_case_map` | Gap to the best possible policy per world, and where PPO falls furthest short |
+| `no_vpn_attackers` | Takeovers as attackers stop using VPNs: the learned location shortcut is exploitable |
 | `triple_q_vs_lagrangian`, `device_robustness`, `attack_share_adaptation`, `worst_case_training`, `unmeasured_values` | The extension experiments' main charts |
 
 For the course submission, also download the executed notebook from Colab (*File → Download → Download .ipynb*), or
