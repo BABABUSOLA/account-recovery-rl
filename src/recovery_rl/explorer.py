@@ -121,9 +121,15 @@ def explorer_html(cfg, model=None, label=None, policies=None):
         models = list(model) if isinstance(model, (list, tuple)) else [model]
         sets[label or ("PPO" if len(models) == 1 else f"PPO ({len(models)} seeds)")] = models
     if sets:
-        params["policies"] = [{"label": lab, "votes": policy_votes(cfg, list(m) if isinstance(m, (list, tuple)) else [m])}
-                              for lab, m in sets.items()]
-        params["words"] = ACTION_WORDS
+        from .config import ACTIONS
+        keys = situations(cfg)[0]
+        params.update({"keys": keys, "actions": list(ACTIONS), "words": ACTION_WORDS, "policies": []})
+        for lab, m in sets.items():
+            models = list(m) if isinstance(m, (list, tuple)) else [m]
+            votes = policy_votes(cfg, models)
+            # compact: an action index where all models agree, else [[action index, number of models], ...]
+            v = [ACTIONS.index(votes[k][0][0]) if len(votes[k]) == 1 else [[ACTIONS.index(a), n] for a, n in votes[k]] for k in keys]
+            params["policies"].append({"label": lab, "n": len(models), "v": v})
     uid = "simx" + uuid.uuid4().hex[:8]
     return _TEMPLATE.replace("__UID__", uid).replace("__PARAMS__", json.dumps(params))
 
@@ -156,11 +162,12 @@ _TEMPLATE = r"""
 <div class="lbl" style="margin-top:4px">1. A request arrives. Its type is hidden from the agent.</div>
 <button class="new">New request</button>
 <select class="pick"><option value="random">Random, at the simulator's rates</option></select>
+<select class="where"><option value="data">Attackers appear local as in the data</option><option value="0.5">Half of attackers appear local</option><option value="0">No attacker appears local (they stopped using VPNs)</option></select>
 <div class="ctx" style="margin-top:6px"></div>
 <div class="lbl">2. Run checks. Each passes or fails at the rate for the hidden type.</div>
 <div class="checks"></div>
 <div class="results" style="font-size:13px"></div>
-<div class="lbl">3. What an exact planner would believe now</div>
+<div class="lbl">3. What an exact planner would believe now<span class="assume"></span></div>
 <div class="metric"><div style="font-size:13px;opacity:.75">Chance it's an attacker</div><div class="big patt"></div></div>
 <div class="metric"><div style="font-size:13px;opacity:.75">Friction so far (owners pay it)</div><div class="big fric"></div></div>
 <div class="types"></div>
@@ -175,6 +182,8 @@ _TEMPLATE = r"""
 (function(){
 const P=__PARAMS__, root=document.getElementById("__UID__"), q=s=>root.querySelector(s);
 const POL=P.policies||[];let pi=0;const cur=()=>POL[pi];
+const KEYIDX={};(P.keys||[]).forEach((k,i)=>KEYIDX[k]=i);
+const votes=k=>{const e=cur().v[KEYIDX[k]];if(e===undefined)return[];return typeof e==="number"?[[P.actions[e],cur().n]]:e.map(x=>[P.actions[x[0]],x[1]])};
 const pick=q(".pick");
 P.types.forEach((t,i)=>{const o=document.createElement("option");o.value=i;o.textContent=t.name;pick.appendChild(o)});
 let S;
@@ -193,17 +202,18 @@ function render(){
  P.checks.forEach(c=>{const b=document.createElement("button");b.textContent=c.name;b.disabled=S.over||!offered(c.id);b.onclick=()=>run(c.id);box.appendChild(b)});
  q(".results").innerHTML=S.done.map(([c,ok])=>P.checks.find(x=>x.id===c).name+': '+(ok?'passed':'failed')).join(' &middot; ');
  const b=belief(),pa=P.types.reduce((a,t,i)=>a+(t.owner?0:b[i]),0);
- q(".patt").textContent=(100*pa).toFixed(1)+"%";q(".fric").textContent=S.fr.toFixed(1);
+ q(".patt").textContent=(100*pa).toFixed(1)+"%";
+ q(".assume").textContent=q(".where").value==="data"?"":" (it still assumes attackers appear local as in the data, so it can be fooled too)";q(".fric").textContent=S.fr.toFixed(1);
  q(".types").innerHTML=P.types.map((t,i)=>'<div class="trow"><span>'+t.name+'</span><div class="track"><div class="fill" style="width:'+Math.max(.5,100*b[i]).toFixed(1)+'%;background:'+(t.owner?'#1D9E75':'#D85A30')+'"></div></div><span style="text-align:right">'+(100*b[i]).toFixed(1)+'%</span></div>').join("");
  const po=1-pa,R=P.reward;
  q(".ev").textContent=S.over?"":"Expected reward if you decided now: grant "+(po*R.restore-pa*R.takeover).toFixed(1)+", deny "+(-R.lockout*po).toFixed(1)+". Checks cost owners friction but sharpen the belief.";
  ["grant","deny","esc"].forEach(k=>q("."+k).disabled=S.over);
- if(POL.length){const v=cur().votes[polKey()]||[],n=v.reduce((a,x)=>a+x[1],0);let h="";
+ if(POL.length){const v=votes(polKey()),n=v.reduce((a,x)=>a+x[1],0);let h="";
   if(!S.over&&v.length){h=cur().label+" would now: <b>"+(P.words[v[0][0]]||v[0][0])+"</b>";
    if(n>1){h+=v.length===1?" (all "+n+" seeds agree)":" ("+v[0][1]+" of "+n+" seeds agree; "+v.slice(1).map(x=>x[1]+" would "+(P.words[x[0]]||x[0])).join(", ")+")"}}
   q(".pol").innerHTML=h;q(".polplay").disabled=S.over}
 }
-function play(){let g=0;while(!S.over&&g++<20){const v=cur().votes[polKey()];if(!v||!v.length)break;const a=v[0][0];if(a==="grant"||a==="deny")decide(a);else if(a==="escalate")decide("esc");else run(a)}}
+function play(){let g=0;while(!S.over&&g++<20){const v=votes(polKey());if(!v.length)break;const a=v[0][0];if(a==="grant"||a==="deny")decide(a);else if(a==="escalate")decide("esc");else run(a)}}
 function run(id){if(S.over||!offered(id))return;const t=P.types[S.type];const ok=Math.random()<t.p[id];
  S.done.push([id,ok]);if(t.owner)S.fr+=P.checks.find(c=>c.id===id).cost;render()}
 function decide(kind){if(S.over)return;S.over=true;const t=P.types[S.type],R=P.reward;let r=0,how="";
@@ -215,7 +225,8 @@ function decide(kind){if(S.over)return;S.over=true;const t=P.types[S.type],R=P.r
  q(".out").innerHTML='It was <b>'+t.name+'</b>: '+how+'. Reward: <b>'+total.toFixed(1)+'</b>'+(t.owner?' (including friction '+S.fr.toFixed(1)+')':'')+'.';
  render()}
 function fresh(){const i=draw(),t=P.types[i];const vpn=!t.owner&&Math.random()<P.vpn;
- S={type:i,loc:Math.random()<(vpn?0.95:t.loc),known:Math.random()<t.known,phone:Math.random()<P.has_phone,device:Math.random()<P.has_device,done:[],fr:0,over:false};
+ const where=q(".where").value;
+ S={type:i,loc:Math.random()<(t.owner||where==="data"?(vpn?0.95:t.loc):+where),known:Math.random()<t.known,phone:Math.random()<P.has_phone,device:Math.random()<P.has_device,done:[],fr:0,over:false};
  q(".out").textContent="";render()}
 if(POL.length){const head=q(".polhead"),setPlay=()=>{q(".polplay").textContent="Let "+cur().label+" play this request"};
  head.append("Policy shown: ");
@@ -224,7 +235,7 @@ if(POL.length){const head=q(".polhead"),setPlay=()=>{q(".polplay").textContent="
  else{const b=document.createElement("b");b.textContent=POL[0].label;head.appendChild(b)}
  setPlay();q(".polplay").onclick=play}
 else{q(".polhead").style.display="none";q(".pol").style.display="none";q(".polplay").style.display="none"}
-q(".new").onclick=fresh;pick.onchange=fresh;
+q(".new").onclick=fresh;pick.onchange=fresh;q(".where").onchange=fresh;
 q(".grant").onclick=()=>decide("grant");q(".deny").onclick=()=>decide("deny");q(".esc").onclick=()=>decide("esc");
 fresh();
 })();
