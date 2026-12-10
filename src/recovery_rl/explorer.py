@@ -86,13 +86,21 @@ def situations(cfg):
 def policy_votes(cfg, models):
     """Each model's greedy action in every situation, counted: {widget key: [[action, number of models], ...]}.
 
+    A model is either an object with MaskablePPO's predict(obs, action_masks=...) or a function (obs, mask) -> action,
+    as dqn_policy() and Triple-Q policies are.
+
     The list is sorted by votes, so its first entry is the majority choice (ties go to the earlier action).
     """
     from collections import Counter
     from .config import ACTIONS
     assert not cfg.get("observe_attack_share"), "the widget has no attacker-share input"
     keys, obs, masks = situations(cfg)
-    chosen = [model.predict(obs, action_masks=masks, deterministic=True)[0] for model in models]
+    chosen = []
+    for model in models:
+        if hasattr(model, "predict"):
+            chosen.append(model.predict(obs, action_masks=masks, deterministic=True)[0])
+        else:
+            chosen.append([model(o, m) for o, m in zip(obs, masks)])
     votes = {}
     for j, key in enumerate(keys):
         counts = Counter(ACTIONS[int(acts[j])] for acts in chosen)
@@ -100,30 +108,34 @@ def policy_votes(cfg, models):
     return votes
 
 
-def explorer_html(cfg, model=None, label=None):
+def explorer_html(cfg, model=None, label=None, policies=None):
     """The widget as an HTML string; each call gets its own element id, so several can share a page.
 
-    With a trained model, or a list of models such as one per seed, the widget also shows what the models would
-    do next and how many of them agree, and can play a request by following the majority.
+    model: one trained learner, or a list of them (one per seed). policies: {label: learner or list of learners}, to
+    switch between several learners in a menu. The widget then shows which learner it is following, what that
+    learner would do next, how many of its seeds agree, and can play a request by following the majority.
     """
     params = explorer_params(cfg)
+    sets = dict(policies or {})
     if model is not None:
         models = list(model) if isinstance(model, (list, tuple)) else [model]
-        if label is None:
-            label = "PPO" if len(models) == 1 else f"PPO ({len(models)} seeds)"
-        params.update({"policy": policy_votes(cfg, models), "policy_label": label, "words": ACTION_WORDS})
+        sets[label or ("PPO" if len(models) == 1 else f"PPO ({len(models)} seeds)")] = models
+    if sets:
+        params["policies"] = [{"label": lab, "votes": policy_votes(cfg, list(m) if isinstance(m, (list, tuple)) else [m])}
+                              for lab, m in sets.items()]
+        params["words"] = ACTION_WORDS
     uid = "simx" + uuid.uuid4().hex[:8]
     return _TEMPLATE.replace("__UID__", uid).replace("__PARAMS__", json.dumps(params))
 
 
-def simulator_explorer(cfg, model=None, label=None):
+def simulator_explorer(cfg, model=None, label=None, policies=None):
     """An HTML widget to step through one request: draw it, run checks, watch the belief, decide.
 
-    Pass a trained model, or a list of them (for example ppo_models, one per seed), to see what they would do at
-    each step and how many agree.
+    Pass a trained model or a list of them (for example ppo_models, one per seed) to see what they would do at each
+    step and how many agree; or pass policies={label: models, ...} to choose between several learners in a menu.
     """
     from IPython.display import HTML
-    return HTML(explorer_html(cfg, model, label))
+    return HTML(explorer_html(cfg, model, label, policies))
 
 
 _TEMPLATE = r"""
@@ -140,6 +152,7 @@ _TEMPLATE = r"""
 #__UID__ .track{background:rgba(128,128,128,.15);border-radius:4px;height:10px}
 #__UID__ .fill{height:10px;border-radius:4px}
 </style>
+<div class="polhead" style="font-size:14px;margin:4px 0 6px"></div>
 <div class="lbl" style="margin-top:4px">1. A request arrives. Its type is hidden from the agent.</div>
 <button class="new">New request</button>
 <select class="pick"><option value="random">Random, at the simulator's rates</option></select>
@@ -161,6 +174,7 @@ _TEMPLATE = r"""
 <script>
 (function(){
 const P=__PARAMS__, root=document.getElementById("__UID__"), q=s=>root.querySelector(s);
+const POL=P.policies||[];let pi=0;const cur=()=>POL[pi];
 const pick=q(".pick");
 P.types.forEach((t,i)=>{const o=document.createElement("option");o.value=i;o.textContent=t.name;pick.appendChild(o)});
 let S;
@@ -184,12 +198,12 @@ function render(){
  const po=1-pa,R=P.reward;
  q(".ev").textContent=S.over?"":"Expected reward if you decided now: grant "+(po*R.restore-pa*R.takeover).toFixed(1)+", deny "+(-R.lockout*po).toFixed(1)+". Checks cost owners friction but sharpen the belief.";
  ["grant","deny","esc"].forEach(k=>q("."+k).disabled=S.over);
- if(P.policy){const v=P.policy[polKey()]||[],n=v.reduce((a,x)=>a+x[1],0);let h="";
-  if(!S.over&&v.length){h=P.policy_label+" would now: <b>"+(P.words[v[0][0]]||v[0][0])+"</b>";
+ if(POL.length){const v=cur().votes[polKey()]||[],n=v.reduce((a,x)=>a+x[1],0);let h="";
+  if(!S.over&&v.length){h=cur().label+" would now: <b>"+(P.words[v[0][0]]||v[0][0])+"</b>";
    if(n>1){h+=v.length===1?" (all "+n+" seeds agree)":" ("+v[0][1]+" of "+n+" seeds agree; "+v.slice(1).map(x=>x[1]+" would "+(P.words[x[0]]||x[0])).join(", ")+")"}}
   q(".pol").innerHTML=h;q(".polplay").disabled=S.over}
 }
-function play(){let g=0;while(!S.over&&g++<20){const v=P.policy[polKey()];if(!v||!v.length)break;const a=v[0][0];if(a==="grant"||a==="deny")decide(a);else if(a==="escalate")decide("esc");else run(a)}}
+function play(){let g=0;while(!S.over&&g++<20){const v=cur().votes[polKey()];if(!v||!v.length)break;const a=v[0][0];if(a==="grant"||a==="deny")decide(a);else if(a==="escalate")decide("esc");else run(a)}}
 function run(id){if(S.over||!offered(id))return;const t=P.types[S.type];const ok=Math.random()<t.p[id];
  S.done.push([id,ok]);if(t.owner)S.fr+=P.checks.find(c=>c.id===id).cost;render()}
 function decide(kind){if(S.over)return;S.over=true;const t=P.types[S.type],R=P.reward;let r=0,how="";
@@ -203,7 +217,13 @@ function decide(kind){if(S.over)return;S.over=true;const t=P.types[S.type],R=P.r
 function fresh(){const i=draw(),t=P.types[i];const vpn=!t.owner&&Math.random()<P.vpn;
  S={type:i,loc:Math.random()<(vpn?0.95:t.loc),known:Math.random()<t.known,phone:Math.random()<P.has_phone,device:Math.random()<P.has_device,done:[],fr:0,over:false};
  q(".out").textContent="";render()}
-if(P.policy){q(".polplay").textContent="Let "+P.policy_label+" play this request";q(".polplay").onclick=play}else{q(".pol").style.display="none";q(".polplay").style.display="none"}
+if(POL.length){const head=q(".polhead"),setPlay=()=>{q(".polplay").textContent="Let "+cur().label+" play this request"};
+ head.append("Policy shown: ");
+ if(POL.length>1){const sel=document.createElement("select");POL.forEach((x,i)=>{const o=document.createElement("option");o.value=i;o.textContent=x.label;sel.appendChild(o)});
+  sel.onchange=()=>{pi=+sel.value;setPlay();render()};head.appendChild(sel)}
+ else{const b=document.createElement("b");b.textContent=POL[0].label;head.appendChild(b)}
+ setPlay();q(".polplay").onclick=play}
+else{q(".polhead").style.display="none";q(".pol").style.display="none";q(".polplay").style.display="none"}
 q(".new").onclick=fresh;pick.onchange=fresh;
 q(".grant").onclick=()=>decide("grant");q(".deny").onclick=()=>decide("deny");q(".esc").onclick=()=>decide("esc");
 fresh();
