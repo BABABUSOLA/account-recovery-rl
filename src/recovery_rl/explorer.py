@@ -1,0 +1,133 @@
+"""An interactive view of one recovery request, shown in the notebook (Section 3).
+
+simulator_explorer(cfg) returns an HTML widget that reads every number from `cfg`: the requester shares, the
+context rates, the pass rates, which checks are offered, the friction costs, the rewards and the human reviewer.
+It follows the same rules as env.RecoveryEnv: each check runs at most once, the SMS code needs a phone on file,
+the trusted-device prompt needs a logged-in device, and disabled checks are never offered. Friction is charged
+only to owners. Clicks run in the browser, so nothing is trained or evaluated.
+
+The belief panel shows what an exact Bayesian planner would compute, treating checks as independent given the
+type; PPO never sees it and has to learn from rewards alone.
+"""
+import json
+import uuid
+
+from .config import ATTACK, CHECKS, LEGIT, TYPES
+
+TYPE_NAMES = {
+    "owner_lost_phone": "Owner: lost phone", "owner_traveling": "Owner: traveling",
+    "owner_lost_email": "Owner: lost email", "atk_breached_data": "Attacker: breached data",
+    "atk_sim_swap": "Attacker: SIM swap", "atk_location_spoof": "Attacker: location spoof",
+    "atk_deepfake": "Attacker: deepfake",
+}
+CHECK_NAMES = {
+    "email_code": "Email code", "sms_code": "SMS code", "selfie_check": "Selfie",
+    "knowledge_q": "Knowledge question", "trusted_device": "Trusted device", "waiting_period": "Waiting period",
+}
+
+
+def explorer_params(cfg):
+    """The numbers the widget needs, all taken from `cfg`."""
+    checks = [k for k in CHECKS if k not in cfg.get("disabled_checks", ())]
+    prior = {t: (1 - cfg["p_attack"]) * cfg["legit_mix"][t] for t in LEGIT}
+    prior.update({t: cfg["p_attack"] * cfg["attack_mix"][t] for t in ATTACK})
+    return {
+        "types": [{"name": TYPE_NAMES[t], "owner": t in LEGIT, "prior": prior[t],
+                   "loc": cfg["p_location_match"][t], "known": cfg["p_known_device"][t],
+                   "p": {k: cfg["p_pass"][k][t] for k in checks}} for t in TYPES],
+        "checks": [{"id": k, "name": CHECK_NAMES[k], "cost": cfg["check_cost"][k]} for k in checks],
+        "p_attack": cfg["p_attack"], "has_phone": cfg["p_has_phone"], "has_device": cfg["p_has_trusted_device"],
+        "vpn": cfg.get("attacker_vpn_rate", 0.0),
+        "reward": {"restore": cfg["r_restore"], "takeover": cfg["c_takeover"],
+                   "lockout": cfg["c_lockout"], "escalate": cfg["c_escalate"]},
+        "human": {"owner": cfg["p_human_grant_legit"], "attacker": cfg["p_human_grant_attack"]},
+    }
+
+
+def explorer_html(cfg):
+    """The widget as an HTML string; each call gets its own element id, so several can share a page."""
+    uid = "simx" + uuid.uuid4().hex[:8]
+    return _TEMPLATE.replace("__UID__", uid).replace("__PARAMS__", json.dumps(explorer_params(cfg)))
+
+
+def simulator_explorer(cfg):
+    """An HTML widget to step through one request: draw it, run checks, watch the belief, decide."""
+    from IPython.display import HTML
+    return HTML(explorer_html(cfg))
+
+
+_TEMPLATE = r"""
+<div id="__UID__" style="font-family:inherit;color:inherit;max-width:760px;line-height:1.5">
+<style>
+#__UID__ button{background:transparent;color:inherit;border:1px solid rgba(128,128,128,.55);border-radius:6px;padding:4px 10px;margin:0 6px 6px 0;cursor:pointer;font:inherit;font-size:13px}
+#__UID__ button:disabled{opacity:.4;cursor:default}
+#__UID__ select{font:inherit;font-size:13px;padding:3px 6px;border-radius:6px}
+#__UID__ .lbl{font-size:13px;opacity:.75;margin:14px 0 6px}
+#__UID__ .chip{display:inline-block;font-size:13px;padding:3px 10px;border-radius:6px;background:rgba(128,128,128,.15);margin:0 6px 6px 0}
+#__UID__ .metric{display:inline-block;min-width:200px;padding:8px 14px;border-radius:8px;background:rgba(128,128,128,.12);margin:0 10px 8px 0}
+#__UID__ .big{font-size:22px;font-weight:600}
+#__UID__ .trow{display:grid;grid-template-columns:170px 1fr 56px;gap:8px;align-items:center;font-size:13px;margin:3px 0}
+#__UID__ .track{background:rgba(128,128,128,.15);border-radius:4px;height:10px}
+#__UID__ .fill{height:10px;border-radius:4px}
+</style>
+<div class="lbl" style="margin-top:4px">1. A request arrives. Its type is hidden from the agent.</div>
+<button class="new">New request</button>
+<select class="pick"><option value="random">Random, at the simulator's rates</option></select>
+<div class="ctx" style="margin-top:6px"></div>
+<div class="lbl">2. Run checks. Each passes or fails at the rate for the hidden type.</div>
+<div class="checks"></div>
+<div class="results" style="font-size:13px"></div>
+<div class="lbl">3. What an exact planner would believe now</div>
+<div class="metric"><div style="font-size:13px;opacity:.75">Chance it's an attacker</div><div class="big patt"></div></div>
+<div class="metric"><div style="font-size:13px;opacity:.75">Friction so far (owners pay it)</div><div class="big fric"></div></div>
+<div class="types"></div>
+<div class="lbl">4. Decide</div>
+<button class="grant">Grant</button><button class="deny">Deny</button><button class="esc">Escalate to a reviewer</button>
+<div class="ev" style="font-size:13px;opacity:.75;margin-top:4px"></div>
+<div class="out" style="margin-top:8px"></div>
+</div>
+<script>
+(function(){
+const P=__PARAMS__, root=document.getElementById("__UID__"), q=s=>root.querySelector(s);
+const pick=q(".pick");
+P.types.forEach((t,i)=>{const o=document.createElement("option");o.value=i;o.textContent=t.name;pick.appendChild(o)});
+let S;
+const locP=t=>t.owner?t.loc:P.vpn*0.95+(1-P.vpn)*t.loc;
+function draw(){const v=pick.value;if(v!=="random")return +v;let r=Math.random(),a=0;
+ for(let i=0;i<P.types.length;i++){a+=P.types[i].prior;if(r<a)return i}return P.types.length-1}
+function belief(){const w=P.types.map(t=>{let l=t.prior*(S.loc?locP(t):1-locP(t))*(S.known?t.known:1-t.known);
+ for(const [c,ok] of S.done){l*=ok?t.p[c]:1-t.p[c]}return l});const z=w.reduce((a,b)=>a+b,0)||1;return w.map(x=>x/z)}
+function offered(id){if(S.done.some(d=>d[0]===id))return false;if(id==="sms_code"&&!S.phone)return false;
+ if(id==="trusted_device"&&!S.device)return false;return true}
+function render(){
+ const chip=(k,v)=>'<span class="chip">'+k+': '+(v?'yes':'no')+'</span>';
+ q(".ctx").innerHTML=chip("Usual location",S.loc)+chip("Known device",S.known)+chip("Phone on file",S.phone)+chip("Logged-in device on file",S.device);
+ const box=q(".checks");box.innerHTML="";
+ P.checks.forEach(c=>{const b=document.createElement("button");b.textContent=c.name;b.disabled=S.over||!offered(c.id);b.onclick=()=>run(c.id);box.appendChild(b)});
+ q(".results").innerHTML=S.done.map(([c,ok])=>P.checks.find(x=>x.id===c).name+': '+(ok?'passed':'failed')).join(' &middot; ');
+ const b=belief(),pa=P.types.reduce((a,t,i)=>a+(t.owner?0:b[i]),0);
+ q(".patt").textContent=(100*pa).toFixed(1)+"%";q(".fric").textContent=S.fr.toFixed(1);
+ q(".types").innerHTML=P.types.map((t,i)=>'<div class="trow"><span>'+t.name+'</span><div class="track"><div class="fill" style="width:'+Math.max(.5,100*b[i]).toFixed(1)+'%;background:'+(t.owner?'#1D9E75':'#D85A30')+'"></div></div><span style="text-align:right">'+(100*b[i]).toFixed(1)+'%</span></div>').join("");
+ const po=1-pa,R=P.reward;
+ q(".ev").textContent=S.over?"":"Expected reward if you decided now: grant "+(po*R.restore-pa*R.takeover).toFixed(1)+", deny "+(-R.lockout*po).toFixed(1)+". Checks cost owners friction but sharpen the belief.";
+ ["grant","deny","esc"].forEach(k=>q("."+k).disabled=S.over);
+}
+function run(id){if(S.over||!offered(id))return;const t=P.types[S.type];const ok=Math.random()<t.p[id];
+ S.done.push([id,ok]);if(t.owner)S.fr+=P.checks.find(c=>c.id===id).cost;render()}
+function decide(kind){if(S.over)return;S.over=true;const t=P.types[S.type],R=P.reward;let r=0,how="";
+ if(kind==="grant"){r=t.owner?R.restore:-R.takeover;how=t.owner?"the owner got the account back":"the attacker took over the account"}
+ else if(kind==="deny"){r=t.owner?-R.lockout:0;how=t.owner?"the owner was locked out":"the attacker was stopped"}
+ else{const ok=Math.random()<(t.owner?P.human.owner:P.human.attacker);r=-R.escalate+(t.owner?(ok?R.restore:-R.lockout):(ok?-R.takeover:0));
+  how="the reviewer "+(t.owner?(ok?"restored the owner":"locked the owner out"):(ok?"was fooled and let the attacker in":"stopped the attacker"))+" (escalation costs "+R.escalate+")"}
+ const total=r-S.fr;
+ q(".out").innerHTML='It was <b>'+t.name+'</b>: '+how+'. Reward: <b>'+total.toFixed(1)+'</b>'+(t.owner?' (including friction '+S.fr.toFixed(1)+')':'')+'.';
+ render()}
+function fresh(){const i=draw(),t=P.types[i];const vpn=!t.owner&&Math.random()<P.vpn;
+ S={type:i,loc:Math.random()<(vpn?0.95:t.loc),known:Math.random()<t.known,phone:Math.random()<P.has_phone,device:Math.random()<P.has_device,done:[],fr:0,over:false};
+ q(".out").textContent="";render()}
+q(".new").onclick=fresh;pick.onchange=fresh;
+q(".grant").onclick=()=>decide("grant");q(".deny").onclick=()=>decide("deny");q(".esc").onclick=()=>decide("esc");
+fresh();
+})();
+</script>
+"""
