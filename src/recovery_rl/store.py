@@ -22,6 +22,7 @@ import pickle
 import shutil
 import tempfile
 import time
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
@@ -88,6 +89,16 @@ class ArtifactStore:
         for d in (self.models, self.results, self.figures, self.tables, self.base / "data"):
             d.mkdir(parents=True, exist_ok=True)
         self.force = set(force)
+        self.quiet = False      # True inside silenced(): loading prints nothing
+
+    @contextmanager
+    def silenced(self):
+        """Within this block, loading saved artifacts prints nothing; training and computing still report."""
+        before, self.quiet = self.quiet, True
+        try:
+            yield
+        finally:
+            self.quiet = before
 
     # ------------------------------------------------------------------ helpers
     def data_path(self, filename):
@@ -111,7 +122,8 @@ class ArtifactStore:
         if path.exists() and not self._forced(name, label):
             with open(path, "rb") as f:
                 value = pickle.load(f)
-            print(f"[store] already saved, loaded {label or name}")
+            if not self.quiet:
+                print(f"[store] already saved, loaded {label or name}")
             return value
         t0 = time.time()
         value = compute()
@@ -128,7 +140,8 @@ class ArtifactStore:
         if path.exists() and meta_path.exists() and not self._forced(name):
             model = MaskablePPO.load(str(path), device="cpu")
             meta = json.loads(meta_path.read_text())
-            print(f"[store] already saved, loaded {name}")
+            if not self.quiet:
+                print(f"[store] already saved, loaded {name}")
         else:
             t0 = time.time()
             model, meta = train()
@@ -152,7 +165,8 @@ class ArtifactStore:
             net.load_state_dict(torch.load(path, map_location="cpu"))
             net.eval()
             meta = json.loads(meta_path.read_text())
-            print(f"[store] already saved, loaded {name}")
+            if not self.quiet:
+                print(f"[store] already saved, loaded {name}")
         else:
             t0 = time.time()
             net, meta = train()
