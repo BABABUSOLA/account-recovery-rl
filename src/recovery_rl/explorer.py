@@ -83,31 +83,44 @@ def situations(cfg):
     return keys, np.array(obs, dtype=np.float32), np.array(masks)
 
 
-def policy_choices(cfg, model):
-    """The model's greedy action in every situation, as {widget key: action name}."""
+def policy_votes(cfg, models):
+    """Each model's greedy action in every situation, counted: {widget key: [[action, number of models], ...]}.
+
+    The list is sorted by votes, so its first entry is the majority choice (ties go to the earlier action).
+    """
+    from collections import Counter
     from .config import ACTIONS
     assert not cfg.get("observe_attack_share"), "the widget has no attacker-share input"
     keys, obs, masks = situations(cfg)
-    actions, _ = model.predict(obs, action_masks=masks, deterministic=True)
-    return {k: ACTIONS[int(a)] for k, a in zip(keys, actions)}
+    chosen = [model.predict(obs, action_masks=masks, deterministic=True)[0] for model in models]
+    votes = {}
+    for j, key in enumerate(keys):
+        counts = Counter(ACTIONS[int(acts[j])] for acts in chosen)
+        votes[key] = sorted(([a, n] for a, n in counts.items()), key=lambda an: (-an[1], ACTIONS.index(an[0])))
+    return votes
 
 
-def explorer_html(cfg, model=None, label="PPO"):
+def explorer_html(cfg, model=None, label=None):
     """The widget as an HTML string; each call gets its own element id, so several can share a page.
 
-    With a trained model, the widget also shows what that model would do next, and can play a request itself.
+    With a trained model, or a list of models such as one per seed, the widget also shows what the models would
+    do next and how many of them agree, and can play a request by following the majority.
     """
     params = explorer_params(cfg)
     if model is not None:
-        params.update({"policy": policy_choices(cfg, model), "policy_label": label, "words": ACTION_WORDS})
+        models = list(model) if isinstance(model, (list, tuple)) else [model]
+        if label is None:
+            label = "PPO" if len(models) == 1 else f"PPO ({len(models)} seeds)"
+        params.update({"policy": policy_votes(cfg, models), "policy_label": label, "words": ACTION_WORDS})
     uid = "simx" + uuid.uuid4().hex[:8]
     return _TEMPLATE.replace("__UID__", uid).replace("__PARAMS__", json.dumps(params))
 
 
-def simulator_explorer(cfg, model=None, label="PPO"):
+def simulator_explorer(cfg, model=None, label=None):
     """An HTML widget to step through one request: draw it, run checks, watch the belief, decide.
 
-    Pass a trained model (for example ppo_models[0]) to see what it would do at each step.
+    Pass a trained model, or a list of them (for example ppo_models, one per seed), to see what they would do at
+    each step and how many agree.
     """
     from IPython.display import HTML
     return HTML(explorer_html(cfg, model, label))
@@ -171,9 +184,12 @@ function render(){
  const po=1-pa,R=P.reward;
  q(".ev").textContent=S.over?"":"Expected reward if you decided now: grant "+(po*R.restore-pa*R.takeover).toFixed(1)+", deny "+(-R.lockout*po).toFixed(1)+". Checks cost owners friction but sharpen the belief.";
  ["grant","deny","esc"].forEach(k=>q("."+k).disabled=S.over);
- if(P.policy){const a=P.policy[polKey()];q(".pol").innerHTML=S.over?"":P.policy_label+" would now: <b>"+(P.words[a]||a)+"</b>";q(".polplay").disabled=S.over}
+ if(P.policy){const v=P.policy[polKey()]||[],n=v.reduce((a,x)=>a+x[1],0);let h="";
+  if(!S.over&&v.length){h=P.policy_label+" would now: <b>"+(P.words[v[0][0]]||v[0][0])+"</b>";
+   if(n>1){h+=v.length===1?" (all "+n+" seeds agree)":" ("+v[0][1]+" of "+n+" seeds agree; "+v.slice(1).map(x=>x[1]+" would "+(P.words[x[0]]||x[0])).join(", ")+")"}}
+  q(".pol").innerHTML=h;q(".polplay").disabled=S.over}
 }
-function play(){let g=0;while(!S.over&&g++<20){const a=P.policy[polKey()];if(!a)break;if(a==="grant"||a==="deny")decide(a);else if(a==="escalate")decide("esc");else run(a)}}
+function play(){let g=0;while(!S.over&&g++<20){const v=P.policy[polKey()];if(!v||!v.length)break;const a=v[0][0];if(a==="grant"||a==="deny")decide(a);else if(a==="escalate")decide("esc");else run(a)}}
 function run(id){if(S.over||!offered(id))return;const t=P.types[S.type];const ok=Math.random()<t.p[id];
  S.done.push([id,ok]);if(t.owner)S.fr+=P.checks.find(c=>c.id===id).cost;render()}
 function decide(kind){if(S.over)return;S.over=true;const t=P.types[S.type],R=P.reward;let r=0,how="";
