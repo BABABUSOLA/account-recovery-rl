@@ -78,7 +78,7 @@ def _run(job, base, run_name, force):
 
 
 def run_parallel(store, jobs, workers):
-    """Run `jobs` with `workers` processes at a time, printing each job as it finishes."""
+    """Run `jobs` with `workers` processes at a time, printing progress every 10% of jobs."""
     unique = list({job["name"]: job for job in jobs}.values())       # the same name means the same job
     t0, done = time.time(), 0
     context = mp.get_context("spawn")                                 # safe with PyTorch on macOS and Linux
@@ -87,4 +87,5 @@ def run_parallel(store, jobs, workers):
         for future in as_completed(futures):
             name, seconds = future.result()
             done += 1
-            print(f"  [{done}/{len(unique)}] {name}: {seconds:.0f}s | {time.time() - t0:.0f}s elapsed", flush=True)
+            if done == len(unique) or done % max(1, len(unique) // 10) == 0:
+                print(f"  {done}/{len(unique)} jobs done | {time.time() - t0:.0f}s elapsed", flush=True)

@@ -164,12 +164,12 @@ _TEMPLATE = r"""
 <select class="pick"><option value="random">Random, at the simulator's rates</option></select>
 <select class="where"><option value="data">Attackers appear local as in the data</option><option value="0.5">Half of attackers appear local</option><option value="0">No attacker appears local (they stopped using VPNs)</option></select>
 <div class="ctx" style="margin-top:6px"></div>
-<div class="lbl">2. Run checks. Each passes or fails at the rate for the hidden type.</div>
+<div class="lbl">2. Run checks. Each passes or fails at the rate for the hidden type. The number in brackets is its friction: the inconvenience to a real owner, subtracted from the reward. Attackers pay none.</div>
 <div class="checks"></div>
 <div class="results" style="font-size:13px"></div>
 <div class="lbl">3. What an exact planner would believe now<span class="assume"></span></div>
 <div class="metric"><div style="font-size:13px;opacity:.75">Chance it's an attacker</div><div class="big patt"></div></div>
-<div class="metric"><div style="font-size:13px;opacity:.75">Friction so far (owners pay it)</div><div class="big fric"></div></div>
+<div class="metric"><div style="font-size:13px;opacity:.75">Friction so far: inconvenience to a real owner</div><div class="big fric"></div></div>
 <div class="types"></div>
 <div class="pol" style="font-size:14px;margin:12px 0 6px"></div>
 <button class="polplay">Let PPO play this request</button>
@@ -199,7 +199,7 @@ function render(){
  const chip=(k,v)=>'<span class="chip">'+k+': '+(v?'yes':'no')+'</span>';
  q(".ctx").innerHTML=chip("Usual location",S.loc)+chip("Known device",S.known)+chip("Phone on file",S.phone)+chip("Logged-in device on file",S.device);
  const box=q(".checks");box.innerHTML="";
- P.checks.forEach(c=>{const b=document.createElement("button");b.textContent=c.name;b.disabled=S.over||!offered(c.id);b.onclick=()=>run(c.id);box.appendChild(b)});
+ P.checks.forEach(c=>{const b=document.createElement("button");b.textContent=c.name+" ("+c.cost+")";b.disabled=S.over||!offered(c.id);b.onclick=()=>run(c.id);box.appendChild(b)});
  q(".results").innerHTML=S.done.map(([c,ok])=>P.checks.find(x=>x.id===c).name+': '+(ok?'passed':'failed')).join(' &middot; ');
  const b=belief(),pa=P.types.reduce((a,t,i)=>a+(t.owner?0:b[i]),0);
  q(".patt").textContent=(100*pa).toFixed(1)+"%";
