@@ -44,16 +44,73 @@ def explorer_params(cfg):
     }
 
 
-def explorer_html(cfg):
-    """The widget as an HTML string; each call gets its own element id, so several can share a page."""
+ACTION_WORDS = {
+    "email_code": "send the email code", "sms_code": "send the SMS code", "selfie_check": "ask for a selfie",
+    "knowledge_q": "ask the knowledge question", "trusted_device": "send the trusted-device prompt",
+    "waiting_period": "start the waiting period", "grant": "grant", "deny": "deny", "escalate": "escalate to a reviewer",
+}
+
+
+def situations(cfg):
+    """Every situation an agent can face: the request's context and the results of the checks run so far.
+
+    Each comes with its key in the widget, its observation and its action mask, built exactly as
+    env.RecoveryEnv._obs() and action_masks() build them.
+    """
+    import itertools
+    import numpy as np
+    from .config import IDX, N_ACTIONS, N_CHECKS
+    offered = [k for k in CHECKS if k not in cfg.get("disabled_checks", ())]
+    keys, obs, masks = [], [], []
+    for ctx in itertools.product((0, 1), repeat=4):          # usual location, known device, phone, logged-in device
+        for res in itertools.product((-1, 0, 1), repeat=len(offered)):
+            ran = dict(zip(offered, res))
+            if (not ctx[2] and ran.get("sms_code", 0)) or (not ctx[3] and ran.get("trusted_device", 0)):
+                continue                                        # a check the account cannot take was never run
+            results = [ran.get(k, 0) for k in CHECKS]
+            n_run = sum(1 for v in results if v != 0)
+            mask = np.ones(N_ACTIONS, dtype=bool)
+            mask[:N_CHECKS] = [v == 0 for v in results]
+            if not ctx[2]:
+                mask[IDX["sms_code"]] = False
+            if not ctx[3]:
+                mask[IDX["trusted_device"]] = False
+            for k in cfg.get("disabled_checks", ()):
+                mask[IDX[k]] = False
+            keys.append("".join(map(str, ctx)) + "".join({-1: "-", 0: "0", 1: "+"}[v] for v in res))
+            obs.append(list(ctx) + results + [n_run / N_CHECKS])
+            masks.append(mask)
+    return keys, np.array(obs, dtype=np.float32), np.array(masks)
+
+
+def policy_choices(cfg, model):
+    """The model's greedy action in every situation, as {widget key: action name}."""
+    from .config import ACTIONS
+    assert not cfg.get("observe_attack_share"), "the widget has no attacker-share input"
+    keys, obs, masks = situations(cfg)
+    actions, _ = model.predict(obs, action_masks=masks, deterministic=True)
+    return {k: ACTIONS[int(a)] for k, a in zip(keys, actions)}
+
+
+def explorer_html(cfg, model=None, label="PPO"):
+    """The widget as an HTML string; each call gets its own element id, so several can share a page.
+
+    With a trained model, the widget also shows what that model would do next, and can play a request itself.
+    """
+    params = explorer_params(cfg)
+    if model is not None:
+        params.update({"policy": policy_choices(cfg, model), "policy_label": label, "words": ACTION_WORDS})
     uid = "simx" + uuid.uuid4().hex[:8]
-    return _TEMPLATE.replace("__UID__", uid).replace("__PARAMS__", json.dumps(explorer_params(cfg)))
+    return _TEMPLATE.replace("__UID__", uid).replace("__PARAMS__", json.dumps(params))
 
 
-def simulator_explorer(cfg):
-    """An HTML widget to step through one request: draw it, run checks, watch the belief, decide."""
+def simulator_explorer(cfg, model=None, label="PPO"):
+    """An HTML widget to step through one request: draw it, run checks, watch the belief, decide.
+
+    Pass a trained model (for example ppo_models[0]) to see what it would do at each step.
+    """
     from IPython.display import HTML
-    return HTML(explorer_html(cfg))
+    return HTML(explorer_html(cfg, model, label))
 
 
 _TEMPLATE = r"""
@@ -81,6 +138,8 @@ _TEMPLATE = r"""
 <div class="metric"><div style="font-size:13px;opacity:.75">Chance it's an attacker</div><div class="big patt"></div></div>
 <div class="metric"><div style="font-size:13px;opacity:.75">Friction so far (owners pay it)</div><div class="big fric"></div></div>
 <div class="types"></div>
+<div class="pol" style="font-size:14px;margin:12px 0 6px"></div>
+<button class="polplay">Let PPO play this request</button>
 <div class="lbl">4. Decide</div>
 <button class="grant">Grant</button><button class="deny">Deny</button><button class="esc">Escalate to a reviewer</button>
 <div class="ev" style="font-size:13px;opacity:.75;margin-top:4px"></div>
@@ -97,6 +156,7 @@ function draw(){const v=pick.value;if(v!=="random")return +v;let r=Math.random()
  for(let i=0;i<P.types.length;i++){a+=P.types[i].prior;if(r<a)return i}return P.types.length-1}
 function belief(){const w=P.types.map(t=>{let l=t.prior*(S.loc?locP(t):1-locP(t))*(S.known?t.known:1-t.known);
  for(const [c,ok] of S.done){l*=ok?t.p[c]:1-t.p[c]}return l});const z=w.reduce((a,b)=>a+b,0)||1;return w.map(x=>x/z)}
+const polKey=()=>[S.loc,S.known,S.phone,S.device].map(b=>b?1:0).join("")+P.checks.map(c=>{const d=S.done.find(x=>x[0]===c.id);return d?(d[1]?"+":"-"):"0"}).join("");
 function offered(id){if(S.done.some(d=>d[0]===id))return false;if(id==="sms_code"&&!S.phone)return false;
  if(id==="trusted_device"&&!S.device)return false;return true}
 function render(){
@@ -111,7 +171,9 @@ function render(){
  const po=1-pa,R=P.reward;
  q(".ev").textContent=S.over?"":"Expected reward if you decided now: grant "+(po*R.restore-pa*R.takeover).toFixed(1)+", deny "+(-R.lockout*po).toFixed(1)+". Checks cost owners friction but sharpen the belief.";
  ["grant","deny","esc"].forEach(k=>q("."+k).disabled=S.over);
+ if(P.policy){const a=P.policy[polKey()];q(".pol").innerHTML=S.over?"":P.policy_label+" would now: <b>"+(P.words[a]||a)+"</b>";q(".polplay").disabled=S.over}
 }
+function play(){let g=0;while(!S.over&&g++<20){const a=P.policy[polKey()];if(!a)break;if(a==="grant"||a==="deny")decide(a);else if(a==="escalate")decide("esc");else run(a)}}
 function run(id){if(S.over||!offered(id))return;const t=P.types[S.type];const ok=Math.random()<t.p[id];
  S.done.push([id,ok]);if(t.owner)S.fr+=P.checks.find(c=>c.id===id).cost;render()}
 function decide(kind){if(S.over)return;S.over=true;const t=P.types[S.type],R=P.reward;let r=0,how="";
@@ -125,6 +187,7 @@ function decide(kind){if(S.over)return;S.over=true;const t=P.types[S.type],R=P.r
 function fresh(){const i=draw(),t=P.types[i];const vpn=!t.owner&&Math.random()<P.vpn;
  S={type:i,loc:Math.random()<(vpn?0.95:t.loc),known:Math.random()<t.known,phone:Math.random()<P.has_phone,device:Math.random()<P.has_device,done:[],fr:0,over:false};
  q(".out").textContent="";render()}
+if(P.policy){q(".polplay").textContent="Let "+P.policy_label+" play this request";q(".polplay").onclick=play}else{q(".pol").style.display="none";q(".polplay").style.display="none"}
 q(".new").onclick=fresh;pick.onchange=fresh;
 q(".grant").onclick=()=>decide("grant");q(".deny").onclick=()=>decide("deny");q(".esc").onclick=()=>decide("esc");
 fresh();
