@@ -68,6 +68,8 @@ account-recovery-rl/
 │   ├── ppo.py                      masked PPO, the PPO-Lagrangian callback, cached_ppo()
 │   ├── dqn.py                      Double DQN with action masking, cached_dqn()
 │   ├── adversarial.py              attacker_success(), fictitious play, cached_adversarial()
+│   ├── misspec.py                  correlated attacker skill: the independence model and a skill-aware planner
+│   ├── flexible.py                 adaptive attackers that also choose where to connect from
 │   ├── robust.py                   worst-case training over the published ranges (reward and regret objectives)
 │   ├── triple_q.py                 Triple-Q, a tabular constrained-RL baseline for the takeover cap
 │   ├── parallel.py                 trains many models at once, one process per job
@@ -220,15 +222,19 @@ The second code cell prints how many artifacts are stored and their size; expect
 |---|---|---|
 | `REPO_URL` | your repository | where Colab clones the code from |
 | `FAST_MODE` | `False` | tiny runs for smoke tests, stored under `fast/` |
-| `SEEDS` | `[0, 1, 2]` | seeds for the main comparison, the ablation, Double DQN, and the caps |
+| `SEEDS` | `list(range(10))` | seeds for every experiment |
+| `MAIN_SEEDS` | same as `SEEDS` | seeds for the main comparison (Section 6) |
+| `HP_VARIANTS` | learning rate 1e-4 or 1e-3; entropy coefficient 0 or 0.05 | PPO's hyperparameter sensitivity, one change at a time (Section 6) |
 | `STEPS` | 300k per run; 600k per capped, share-aware, or registration run; 100k per adversarial or worst-case round | training budget |
 | `CAPS`, `FRONTIER_CAPS` | 5%, 10%, 20%; plus 7%, 15% | takeover-rate caps for PPO-Lagrangian and the cap sweep (the feasible range with published numbers) |
 | `N_EVAL`, `N_EVAL_CAP`, `N_SWEEP` | 10,000; 30,000; 5,000 | simulated requests per evaluation, per capped evaluation, and per one-at-a-time world |
 | `ADV_SEEDS`, `VPN_SEEDS` | all seeds | seeds for RQ3 and RQ4 |
 | `STRICT_SEEDS`, `SWEEP_SEEDS` | all seeds | stricter penalties, cap sweep, and attacker-skill training |
 | `RBA_ROWS` | 2,000,000 | logins read from the RBA dataset |
-| `RUN` | all `True` | switch off Double DQN, the cap sweep, the extra sweeps, or the attacker-share, registration, or worst-case experiments |
+| `RUN` | all `True` | switch off Double DQN, the hyperparameter test, the cap sweep, the extra sweeps, or the attacker-share, registration, or worst-case experiments |
 | `ROBUST_ROUNDS`, `ROBUST_EVAL` | 3; 2,000 | worst-case training rounds, and requests per world when scoring worlds |
+| `CAMPAIGN` | 50 days | the attack-campaign simulation (Section 11) |
+| `FLEX_SEEDS`, `MISSPEC_WIDE`, `MISSPEC_LEVELS`, `ABROAD_SHARES` | seeds 0–9; 0.1–10; 9; 1%, 10%, 50% | location-choice seeds; the wide skill range and the oracle's skill levels; assumed shares of local attackers |
 | `TRIPLE_Q_EPISODES` | 2,000,000 | simulated requests per Triple-Q training run (Section 8) |
 | `WORST_CASE_OBJECTIVES` | reward, regret | what "worst" means in worst-case training: lowest reward (comparison) or largest gap to the best possible policy (method) |
 | `SHARE_RANGE`, `SHARE_TEST` | 2–50%; 2%, 5%, 20%, 40% | attacker shares the share-aware policy trains on, and is tested at |
@@ -238,7 +244,8 @@ The second code cell prints how many artifacts are stored and their size; expect
 ## Runtime on Colab's free CPU
 
 First-run estimates are from the previous full run (about 2 hours) plus the parts added since. Later runs load
-everything.
+everything. These times were measured with 3 seeds; every experiment now uses 10 seeds, so a first run takes
+roughly three times as long, or less with more parallel workers (`N_WORKERS`).
 
 | Section | First run | Later runs |
 |---|---|---|
@@ -284,6 +291,11 @@ downloads `report_outputs.zip` with all figures and tables. When a run is final,
 | `verdict_grid` | Whether PPO's advantages hold in each sensitivity world |
 | `device_dumbbell`, `attack_share_dumbbell` | Before-and-after views of the missing-device and share-aware experiments |
 | `worst_case_map` | Gap to the best possible policy per world, and where PPO falls furthest short |
+| `flexible_attackers` | Each attacker strategy's success after training against attackers who choose where to connect from |
+| `better_liveness`, `campaign` | What better liveness detection would be worth; estimating the attack level during a campaign |
+| `cap_violations`, `cap_robustness` | Cap violations during training; whether caps survive a shift |
+| `flexible_seeds`, `attackers_abroad` | Location-choice training over ten seeds; shortcuts learned from other location regularities |
+| `misspecification`, `behavior_fingerprints` | Learning vs. planning with the wrong model; what each training choice changes in behavior |
 | `no_vpn_attackers` | Takeovers as attackers stop using VPNs: the learned location shortcut is exploitable |
 | `triple_q_vs_lagrangian`, `device_robustness`, `attack_share_adaptation`, `worst_case_training`, `unmeasured_values` | The extension experiments' main charts |
 
