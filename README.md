@@ -9,8 +9,9 @@ context, chooses verification checks one at a time, and finally grants, denies, 
 knowing whether the requester is the owner or an attacker. It compares learned policies (masked PPO, PPO-Lagrangian,
 Double DQN) with static workflows and with a Bayesian planner that knows the true parameters.
 
-The code is a small, tested Python package (`src/recovery_rl/`). The notebook runs the experiments in Google Colab and
-stores every trained model and result in Google Drive, so a rerun loads them instead of retraining.
+The code is a small, tested Python package (`src/recovery_rl/`). The notebook runs the experiments on your own
+computer (JupyterLab) or in Google Colab, and stores every trained model and result, locally in `artifacts/` or in
+Google Drive, so a rerun loads them instead of retraining. See *How to run the notebook: two options* below.
 
 ## Research questions
 
@@ -94,12 +95,13 @@ account-recovery-rl/
 | What | Where | Why |
 |---|---|---|
 | Code, notebook (without outputs), documents, tests | Git (GitHub) | small text files with history worth keeping |
-| Trained models (PPO `.zip`, Double DQN `.pt`, each with `.json` metadata) | Google Drive | binary, regenerable, 3½ hours of compute |
-| Per-request evaluations and sweep results (`.pkl`) | Google Drive | regenerable, tens of MB |
-| Figures (`.png`, `.pdf`) and tables (`.csv`) | Google Drive, plus `report_outputs.zip` | commit a final set to `results/` |
-| RBA login dataset (1.1 GB zip) | Google Drive `data/` | downloaded once, never redistributed |
+| HTML copy of the finished run (`notebooks/account_recovery_rl.html`) | Git (GitHub) | lets anyone read every output without running anything |
+| Trained models (PPO `.zip`, Double DQN `.pt`, each with `.json` metadata) | `artifacts/` locally, or Google Drive in Colab | binary, regenerable, hours of compute |
+| Per-request evaluations and sweep results (`.pkl`) | `artifacts/` locally, or Google Drive in Colab | regenerable, tens of MB |
+| Figures (`.png`, `.pdf`) and tables (`.csv`) | `artifacts/` or Google Drive, plus `report_outputs.zip` | commit a final set to `results/` |
+| RBA login dataset (1.1 GB zip) | `artifacts/data/` locally, or Google Drive `data/` in Colab | downloaded once, never redistributed |
 
-The notebook creates this structure in Drive:
+The notebook creates this structure in `artifacts/` at the top of the repository on a local run, or in Google Drive in Colab:
 
 ```
 MyDrive/account-recovery-rl-artifacts/
@@ -113,9 +115,91 @@ MyDrive/account-recovery-rl-artifacts/
     └── rba-dataset.zip
 ```
 
-## Setup, step by step
+## How to run the notebook: two options
 
-### 1. Put the code on GitHub (once)
+The same notebook runs on your own computer or in Google Colab. Both store every trained model and result, so a
+rerun loads what already exists and computes only what is missing.
+
+### Option 1: on your own computer (JupyterLab)
+
+One-time setup (Python 3.12):
+
+```bash
+git clone https://github.com/BABABUSOLA/account-recovery-rl.git
+cd account-recovery-rl
+conda create -n recovery-rl python=3.12 -y
+conda activate recovery-rl
+pip install torch --index-url https://download.pytorch.org/whl/cpu    # CPU-only PyTorch, a smaller download
+pip install -e . jupyterlab
+```
+
+Each time you run it:
+
+```bash
+cd account-recovery-rl/notebooks
+conda activate recovery-rl
+caffeinate -is jupyter lab        # on a Mac, keeps the computer awake during a long run; elsewhere: jupyter lab
+```
+
+Then open `account_recovery_rl.ipynb` and choose *Run → Run All Cells*.
+
+- **Code:** whatever is checked out in your local copy. Run `git pull` first to get the latest `main`.
+- **Results:** stored in `artifacts/` at the top of the repository (ignored by git). A rerun takes minutes.
+- **Speed:** set `N_WORKERS` in the settings cell to the number of CPU cores you can spare; Section 2b then trains the
+  models in parallel.
+- **Quick test:** set `FAST_MODE = True` for a short run; it is stored separately from the full run.
+
+For editing and testing the code:
+
+```bash
+pip install -r requirements-dev.txt
+pytest                                        # unit tests, about 1 minute
+python tools/check_notebook.py                # notebook check without running it
+nbstripout --install                          # strip notebook outputs on every commit (see below)
+```
+
+### Option 2: in Google Colab (pulls the `main` branch from GitHub)
+
+1. Open the notebook: click the badge at the top of this README, or go to
+   <https://colab.research.google.com/github/BABABUSOLA/account-recovery-rl/blob/main/notebooks/account_recovery_rl.ipynb>.
+2. Choose *Runtime → Run all*, and approve Google Drive access when asked. The first code cell clones this repository
+   and runs the branch named in `BRANCH` (`main` by default), printing the branch and commit it used.
+3. **Results** are stored in your Google Drive. **If Colab disconnects, just run all again:** everything finished is
+   loaded from Drive, and the run continues from the first unfinished item. An interruption costs at most the one
+   model being trained at that moment.
+4. **Quick test first:** set `FAST_MODE = True` in the second code cell. It takes about 10 minutes, including the
+   one-time 1.1 GB RBA download. A full first run takes many hours on Colab's free CPU (see *Runtime* below).
+
+**Private repository?** Colab needs a token to clone it:
+1. On GitHub: *Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token*.
+   Give it access to this repository only, with *Contents: Read-only*.
+2. In Colab: open the *Secrets* panel (key icon on the left), add `GITHUB_TOKEN` with the token as its value, and allow
+   the notebook to access it.
+3. In the notebook's first cell, uncomment the two lines under "Private repository".
+
+**Forked or renamed the repository?** Change `REPO_URL` in the notebook's first code cell and the badge link at the top
+of this README. If the branch in `BRANCH` no longer exists on GitHub, the cell falls back to `main`.
+
+### Viewing the results without running anything
+
+A full run from scratch takes hours, so the finished run is also kept for reading:
+
+- **HTML copy:** `notebooks/account_recovery_rl.html` shows every output, figure and table, and the interactive demo,
+  in any browser. Make it after a full run with `jupyter nbconvert --to html notebooks/account_recovery_rl.ipynb`,
+  then commit it.
+- **On GitHub, the `.ipynb` file shows code only:** `nbstripout` removes outputs when the notebook is committed, to keep
+  the repository small.
+
+### Keeping the notebook and code in sync with GitHub
+
+- **Notebook edits made in Colab:** *File → Save a copy in GitHub*, choose your repository, branch `main`, and the path
+  `notebooks/account_recovery_rl.ipynb`, then write a commit message.
+- **Package code (`src/`):** edit locally (or press `.` on the GitHub repository page to open the web editor), commit,
+  and push. In an open Colab session, choose *Runtime → Restart session*, then *Run all*: the first cell pulls the new
+  code, and only artifacts whose code changed are recomputed.
+- Pull before you edit locally (`git pull`) if you also saved from Colab, so the two never diverge.
+
+### Putting your own copy on GitHub (once)
 
 Unzip the repository, then:
 
@@ -131,56 +215,6 @@ On github.com, create an **empty** repository named `account-recovery-rl` (no RE
 ```bash
 git remote add origin https://github.com/BABABUSOLA/account-recovery-rl.git
 git push -u origin main
-```
-
-### 2. The notebook already points at this repository
-
-The notebook's first code cell clones `https://github.com/BABABUSOLA/account-recovery-rl.git`. If you fork or rename the
-repository, change `REPO_URL` there and the badge link at the top of this README. The cell runs the branch named in
-`BRANCH` (`main` by default; set it to a branch name to test a pull request before merging) and prints the
-branch and commit it used. If the branch no longer exists on GitHub, it falls back to `main`.
-
-**Private repository?** Colab needs a token to clone it:
-1. On GitHub: *Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token*.
-   Give it access to this repository only, with *Contents: Read-only*.
-2. In Colab: open the *Secrets* panel (key icon on the left), add `GITHUB_TOKEN` with the token as its value, and allow
-   the notebook to access it.
-3. In the notebook's first cell, uncomment the two lines under "Private repository".
-
-### 3. Run it in Colab
-
-1. Open the notebook: click the badge, or go to colab.research.google.com → *File → Open notebook → GitHub*, choose
-   your repository and `notebooks/account_recovery_rl.ipynb`.
-2. Smoke test first: in the second code cell set `FAST_MODE = True`, then *Runtime → Run all*. Approve Google Drive
-   access when asked. This takes about 10 minutes (including the one-time 1.1 GB RBA download) and is stored under
-   `fast/`.
-3. Full run: set `FAST_MODE = False` and *Run all*. The first full run takes about 3½ hours on the free CPU runtime;
-   keep the tab open.
-4. **If Colab disconnects, just run all again.** Everything finished is loaded from Drive, and the run continues
-   from the first unfinished item. An interruption costs at most the one model being trained at that moment, because
-   artifacts are written to a temporary file first and only then renamed.
-
-### 4. Keep the notebook and code in sync with GitHub
-
-- **Notebook edits made in Colab:** *File → Save a copy in GitHub*, choose your repository, branch `main`, and the path
-  `notebooks/account_recovery_rl.ipynb`, then write a commit message.
-- **Package code (`src/`):** edit locally (or press `.` on the GitHub repository page to open the web editor), commit,
-  and push. In an open Colab session, choose *Runtime → Restart session*, then *Run all*: the first cell pulls the new
-  code, and only artifacts whose code changed are recomputed.
-- Pull before you edit locally (`git pull`) if you also saved from Colab, so the two never diverge.
-
-### Local setup (optional, for editing and testing)
-
-```bash
-python -m venv .venv
-source .venv/bin/activate                     # Windows: .venv\Scripts\activate
-pip install torch --index-url https://download.pytorch.org/whl/cpu    # CPU-only PyTorch, much smaller download
-pip install -r requirements-dev.txt
-pip install -e .
-pytest                                        # unit tests, about 1 minute
-python tools/check_notebook.py                # notebook check without running it
-nbstripout --install                          # strip notebook outputs automatically on every commit
-cd notebooks && jupyter lab                   # local runs store artifacts in ../artifacts (git-ignored)
 ```
 
 ## How the stored results work
